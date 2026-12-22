@@ -7,13 +7,21 @@ A=emulator-5554 B=emulator-5556 PKG=app.blotties.game
 echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n second --package "system-images;android-34;google_apis;x86_64" --device pixel_6 >/dev/null
 "$ANDROID_HOME/emulator/emulator" -avd second -port 5556 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 -cores 2 >/dev/null 2>&1 &
 timeout 300 adb -s $B wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
-adb -s $B shell settings put global window_animation_scale 0
+for d in $A $B; do
+  for s in window_animation_scale transition_animation_scale animator_duration_scale; do adb -s $d shell settings put global $s 0; done
+  # Two phones on one small machine are slow. Don't let "Pixel Launcher isn't responding" pop up over the game.
+  adb -s $d shell settings put global hide_error_dialogs 1
+  adb -s $d shell am wait-for-broadcast-idle >/dev/null 2>&1 || true
+done
 
 snap() { adb -s "$1" exec-out screencap -p > "shots/android-$2.png"; }
 dump() { adb -s "$1" shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb -s "$1" shell cat /sdcard/ui.xml || true; }
 crashed() { adb -s "$1" logcat -b crash -d | grep -A25 "$PKG" || true; }
 wait_for() { # device, pattern
-  for _ in $(seq 1 45); do ui=$(dump "$1"); if grep -qE "$2" <<<"$ui"; then return 0; fi; sleep 1; done
+  for _ in $(seq 1 45); do ui=$(dump "$1"); if grep -qE "$2" <<<"$ui"; then return 0; fi
+    # Only ever dismiss this for other apps: if Blotties itself hangs, the test should fail.
+    if grep -q "isn&apos;t responding\|isn't responding" <<<"$ui" && ! grep -q "Blotties isn" <<<"$ui"; then tap "$1" 'text="Wait"'; fi
+    sleep 1; done
   echo "Crash log:"; crashed "$1" | head -60; echo "In front:"; adb -s "$1" shell dumpsys activity activities | grep -m3 -E "ResumedActivity" || true
   echo "FAIL: $1 never showed: $2"; echo "It showed:"; grep -oE 'text="[^"]+"' <<<"$ui" | head -40
   snap $A fail-a; snap $B fail-b; return 1

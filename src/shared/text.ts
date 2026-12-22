@@ -9,18 +9,21 @@ export function normalize(s: string): string {
     .trim();
 }
 
+/** Spaces and hyphens don't matter: "yoyo" is "yo-yo" and "ice cream" is "icecream". */
+const squash = (s: string) => normalize(s).replace(/ /g, '');
+
 /** Combination words look like "cat+piano" and may be guessed in either order. */
 export function isCorrect(guess: string, word: string): boolean {
-  const g = normalize(guess);
+  const g = squash(guess);
   if (!g) return false;
-  if (g === normalize(word)) return true;
+  if (g === squash(word)) return true;
   const parts = word.split('+');
-  return parts.length === 2 && g === normalize(`${parts[1]}+${parts[0]}`);
+  return parts.length === 2 && g === squash(`${parts[1]}+${parts[0]}`);
 }
 
 /** True when a and b differ by exactly one typed letter (including one swapped pair). */
 export function isClose(guess: string, word: string): boolean {
-  const a = normalize(guess), b = normalize(word);
+  const a = squash(guess), b = squash(word);
   if (a === b || a.length < 3 || Math.abs(a.length - b.length) > 1) return false;
   let i = 0;
   while (i < a.length && a[i] === b[i]) i++;

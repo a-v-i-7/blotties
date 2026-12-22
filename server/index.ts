@@ -84,7 +84,7 @@ wss.on('connection', (ws) => {
     clearInterval(beat);
     sockets.delete(id);
     if (!room) return;
-    room.leave(id);
+    room.leave(id, 'left', seen);
     if (!room.size) { room.dispose(); rooms.delete(room); }
   });
 });

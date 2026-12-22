@@ -35,7 +35,7 @@ export interface RoomOptions {
 
 interface Player {
   id: string; clientId: string; name: string; avatar: Avatar;
-  score: number; gained: number; guessed: boolean; vote: 0 | 1 | -1; chatTimes: number[];
+  score: number; gained: number; guessed: boolean; vote: 0 | 1 | -1; chatTimes: number[]; joinedAt: number;
 }
 
 export const TIMING = { choose: 15000, reveal: 6000, gameover: 14000, publicStart: 5000 };
@@ -70,6 +70,13 @@ function cleanOp(o: any): DrawOp | null {
   return null;
 }
 
+/** Above 1, so drawing well beats the average guesser. Below 2, so guessing always helps the guesser more than the artist. */
+const ARTIST_SHARE = 1.25;
+const round5 = (n: number) => Math.round(n / 5) * 5;
+
+/** What someone who dropped out of a running game gets back if they return. */
+interface Saved { score: number; gained: number; guessed: boolean; counted: boolean; turn: number; drew: boolean; eligible: boolean }
+
 /** One game room. It has no idea how messages travel, so the same rules run on a player's device or a server. */
 export class Room {
   readonly code: string;
@@ -82,6 +89,12 @@ export class Room {
   private kickVotes = new Map<string, Set<string>>();
   private used = new Set<string>();
   private drawn = new Set<string>();
+  private away = new Map<string, Saved>();
+  // This turn's tally. It is kept as guesses arrive, so people coming and going can't change it.
+  private eligible = new Set<string>();
+  private correct = 0;
+  private rightCount = 0;
+  private rightSum = 0;
   private round = 0;
   private turn = 0;
   private drawerId: string | null = null;
@@ -129,8 +142,10 @@ export class Room {
     for (let n = 2, base = name.slice(0, 17); taken.has(name); n++) name = `${base} ${n}`;
     const player: Player = {
       id, clientId: String(hello.clientId).slice(0, 64), name, avatar: cleanAvatar(hello.avatar),
-      score: 0, gained: 0, guessed: false, vote: 0, chatTimes: [],
+      score: 0, gained: 0, guessed: false, vote: 0, chatTimes: [], joinedAt: this.clock.now(),
     };
+    const saved = this.away.get(player.clientId);
+    if (saved) { this.away.delete(player.clientId); this.restore(player, saved); }
     this.players.push(player);
     this.chatAll({ kind: 'info', text: `${name} joined` });
     if (this.isPublic && this.phase === 'lobby' && this.players.length >= 2 && this.deadline === null) {
@@ -141,13 +156,37 @@ export class Room {
     return null;
   }
 
-  leave(id: string, note = 'left') {
+  /** Gives a returning player their score back, without letting them draw or guess twice. */
+  private restore(p: Player, s: Saved) {
+    p.score += s.score;
+    if (s.drew) this.drawn.add(p.id);
+    if (s.turn === this.turn) {
+      if (s.eligible) this.eligible.add(p.id);
+      if (p.guessed) { if (s.counted) p.score -= s.gained; return; } // one word pays once
+      p.gained = s.gained;
+      p.guessed = s.guessed;
+      if (this.phase === 'drawing') return; // added when the turn ends
+    }
+    if (!s.counted) p.score += s.gained;
+  }
+
+  /** lastSeen is when this connection was last heard from, if it went silent rather than leaving. */
+  leave(id: string, note = 'left', lastSeen = Infinity) {
     const i = this.players.findIndex((p) => p.id === id);
     if (i < 0) return;
     const [gone] = this.players.splice(i, 1);
     this.kickVotes.delete(id);
     for (const v of this.kickVotes.values()) v.delete(id);
     if (!this.players.length) { this.stopTimers(); this.phase = 'lobby'; return; }
+    if (this.phase !== 'lobby') {
+      const saved: Saved = {
+        score: gone.score, gained: gone.gained, guessed: gone.guessed, counted: this.phase !== 'drawing',
+        turn: this.turn, drew: this.drawn.has(id), eligible: this.eligible.has(id),
+      };
+      // Someone whose connection died may be back already, before we noticed the old one was gone.
+      const back = this.players.find((p) => p.clientId === gone.clientId && p.joinedAt > lastSeen);
+      if (back) this.restore(back, saved); else this.away.set(gone.clientId, saved);
+    }
     this.chatAll({ kind: 'warn', text: `${gone.name} ${note}` });
     if (this.phase === 'lobby') {
       if (this.isPublic && this.players.length < 2) this.stopTimers();
@@ -244,6 +283,7 @@ export class Room {
     this.round = 1;
     this.turn = 0;
     this.drawn.clear();
+    this.away.clear();
     this.nextTurn();
   }
 
@@ -253,6 +293,7 @@ export class Room {
       if (this.round >= this.settings.rounds) return this.gameOver();
       this.round++;
       this.drawn.clear();
+      for (const s of this.away.values()) s.drew = false;
       next = this.players[0];
     }
     this.drawn.add(next.id);
@@ -297,6 +338,8 @@ export class Room {
     for (const part of word.split('+')) this.used.add(part);
     this.phase = 'drawing';
     this.choices = [];
+    this.eligible = new Set(this.players.filter((p) => p.id !== this.drawerId).map((p) => p.id));
+    this.correct = this.rightCount = this.rightSum = 0;
     const ms = this.settings.drawTime * 1000;
     this.schedule(ms, () => this.endTurn('time'));
     if (this.settings.wordMode !== 'hidden') {
@@ -324,11 +367,12 @@ export class Room {
 
   private endTurn(reason: 'time' | 'all' | 'left') {
     const drawer = this.find(this.drawerId ?? '');
-    const guessers = this.players.filter((p) => p.id !== this.drawerId);
-    const right = guessers.filter((p) => p.guessed);
-    if (drawer && right.length) {
-      const avg = right.reduce((s, p) => s + p.gained, 0) / right.length;
-      drawer.gained = Math.round((avg * (0.4 + 0.6 * (right.length / guessers.length))) / 5) * 5;
+    if (drawer && this.rightCount) {
+      // The average over everyone who had the whole turn to guess, with a miss counting as nothing.
+      // Each extra correct guess therefore helps the artist. With a single guesser the two are a team and earn the same.
+      const missed = this.players.filter((p) => p.id !== this.drawerId && this.eligible.has(p.id) && !p.guessed).length;
+      const n = this.rightCount + missed;
+      drawer.gained = round5(((n === 1 ? 1 : ARTIST_SHARE) * this.rightSum) / n);
     }
     for (const p of this.players) p.score += p.gained;
     this.endReason = reason;
@@ -352,6 +396,7 @@ export class Room {
     this.stopTimers();
     this.phase = 'lobby';
     this.round = 0;
+    this.away.clear();
     this.drawerId = null;
     this.word = '';
     this.choices = [];
@@ -392,10 +437,11 @@ export class Room {
   }
 
   private onCorrect(p: Player) {
-    const before = this.players.filter((q) => q.guessed).length;
+    const before = this.correct++;
     const frac = Math.max(0, (this.deadline! - this.clock.now()) / this.total);
     p.guessed = true;
-    p.gained = Math.round((60 + 240 * frac + ([50, 30, 15][before] ?? 0)) / 5) * 5;
+    p.gained = round5(60 + 240 * frac + ([50, 30, 15][before] ?? 0));
+    if (this.eligible.has(p.id)) { this.rightCount++; this.rightSum += p.gained; }
     this.chatAll({ kind: 'correct', text: `${p.name} guessed the word!` });
     if (this.everyoneGuessed()) return this.endTurn('all');
     this.sync();

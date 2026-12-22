@@ -24,8 +24,8 @@ export function Help({ close }: { close: () => void }) {
     <Dialog title="How to play" close={close}>
       <ul className="help">
         <li><b>Drawing.</b> When it's your turn, pick a word and draw it. No letters or numbers.</li>
-        <li><b>Guessing.</b> Type guesses in the chat. Faster guesses earn more points, and wrong ones cost nothing.</li>
-        <li><b>Scoring.</b> The artist earns points too, and more of them when more people guess.</li>
+        <li><b>Guessing.</b> Type guesses in the chat. A right guess earns 60 points, up to 240 more for speed, and 50, 30 or 15 for being 1st, 2nd or 3rd. Wrong guesses cost nothing.</li>
+        <li><b>Scoring.</b> The artist earns a bit more than the average guesser, and misses count as 0. So draw for everyone. With two players you are a team and earn the same.</li>
         <li><b>Hints.</b> Letters appear above the drawing as time runs down.</li>
         <li><b>After you guess.</b> Your chat is only seen by others who know the word, so you can't spoil it.</li>
         <li><b>Trouble.</b> Tap a player to mute them or vote to kick them out.</li>

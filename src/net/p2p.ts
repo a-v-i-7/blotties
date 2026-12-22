@@ -99,7 +99,7 @@ async function host(peerId: string, code: string, isPublic: boolean, lang: Lang,
     const g = guests.get(id);
     if (!g) return;
     guests.delete(id);
-    room.leave(id);
+    room.leave(id, 'left', g.seen);
     // Give a goodbye message time to leave before hanging up.
     setTimeout(() => g.link.close(), 500);
   };

@@ -20,3 +20,14 @@ export function ordinal(n: number): string {
   const t = n % 100;
   return `${n}${t > 10 && t < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
 }
+
+/** The line at the top of the final results. */
+export function verdict(players: PlayerView[]): string {
+  const best = Math.max(...players.map((p) => p.score));
+  if (best <= 0) return 'Nobody scored this time';
+  const top = players.filter((p) => p.score === best).map((p) => p.name);
+  // Two players always earn the same, so it is a team game.
+  if (players.length === 2 && top.length === 2) return `You scored ${best} each as a team!`;
+  const names = top.length > 1 ? `${top.slice(0, -1).join(', ')} and ${top.at(-1)}` : top[0];
+  return `${names} ${top.length > 1 ? 'win' : 'wins'}!`;
+}

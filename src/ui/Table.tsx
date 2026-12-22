@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { isLetter } from '../shared/text.ts';
 import type { StateView } from '../shared/types.ts';
-import { moves, ordinal, ranks, started } from '../shared/rank.ts';
+import { moves, ordinal, ranks, started, verdict } from '../shared/rank.ts';
 import { useGame } from './game.ts';
 import { Blot } from './Blot.tsx';
 import { Canvas, Tools } from './Board.tsx';
@@ -95,7 +95,7 @@ function Overlay({ s }: { s: StateView }) {
     const top = list.slice(0, 3);
     return (
       <div className="overlay final">
-        <h2>{list.filter((p) => p.score === list[0].score).map((p) => p.name).join(' and ')} {list[1]?.score === list[0].score ? 'win' : 'wins'}!</h2>
+        <h2>{verdict(s.players)}</h2>
         <ol className="podium">{[top[1], top[0], top[2]].map((p) => p && <li key={p.id} className={`p${place(p.score)}`}><Blot a={p.avatar} /><b>{p.name}</b><span>{ordinal(place(p.score))}<small>{p.score}</small></span></li>)}</ol>
         {list.length > 3 && <ol className="rest">{list.slice(3).map((p) => <li key={p.id} className={p.id === s.you ? 'me' : ''}><em>{place(p.score)}</em><Blot a={p.avatar} size={26} /><span>{p.name}</span><small>{p.score}</small></li>)}</ol>}
         {g.gallery.length > 0 && <div className="gallery">{g.gallery.map((x) => (

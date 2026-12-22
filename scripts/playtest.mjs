@@ -111,7 +111,9 @@ try {
   await guess(cal, w);
   await ann.getByText('Everyone guessed it!').waitFor(); await ann.waitForTimeout(400);
   for (const p of all) assert.match(await p.locator('.place').innerText(), /(1st|2nd|3rd)/, `${p.who} can't see their place`);
-  assert.deepEqual(await cal.locator('.players .rank').allInnerTexts(), ['1', '2', '3']); assert.ok(await cal.locator('.players .rank').first().isVisible(), 'phones show places');
+  const points = (await cal.locator('.players small').allInnerTexts()).map((t) => parseInt(t, 10));
+  assert.ok(points.length === 3 && points.every((n) => n > 0), `points ${points}`);
+  assert.deepEqual((await cal.locator('.players .rank').allInnerTexts()).map(Number), points.map((n) => 1 + points.filter((m) => m > n).length), 'places match the points'); assert.ok(await cal.locator('.players .rank').first().isVisible(), 'phones show places');
   await ann.shot('5-reveal'); await cal.shot('5-reveal-phone'); log('turn 1 done');
   const [dl] = await Promise.all([ann.waitForEvent('download'), ann.getByRole('button', { name: 'Save drawing' }).click()]);
   assert.match(dl.suggestedFilename(), /^blotties-.*\.png$/);
