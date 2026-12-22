@@ -1,7 +1,7 @@
 import {
   AVATAR_LIMITS, BOARD_H, BOARD_W, DEFAULT_SETTINGS, LIMITS, MAX_BRUSH, MIN_BRUSH, MIN_CUSTOM_ONLY, PALETTE,
 } from './types.ts';
-import type { Avatar, ChatMsg, ClientMsg, DrawOp, Phase, ServerMsg, Settings, StateView } from './types.ts';
+import type { Avatar, ChatMsg, ClientMsg, DrawOp, Lang, Phase, ServerMsg, Settings, StateView } from './types.ts';
 import { cleanName, isClose, isCorrect, isLetter, maskWord, parseCustomWords } from './text.ts';
 import { WORDS } from './words/index.ts';
 
@@ -26,6 +26,9 @@ export interface RoomOptions {
   onDrop?: (id: string) => void;
   /** The player whose device runs the room. They cannot be removed. */
   hostId?: string;
+  isBot?: (id: string) => boolean;
+  /** Limits a player's choices to a fixed list. Null leaves them as normal. */
+  wordsFor?: (id: string, lang: Lang) => string[] | null;
   clock?: Clock;
   random?: () => number;
 }
@@ -108,6 +111,12 @@ export class Room {
 
   get size() { return this.players.length; }
   get full() { return this.players.length >= this.settings.maxPlayers; }
+
+  /** For computer players on the same device only. Never sent to anyone. */
+  secret() {
+    const elapsed = this.deadline === null ? 1 : 1 - (this.deadline - this.clock.now()) / this.total;
+    return { word: this.word, elapsed };
+  }
 
   dispose() { this.stopTimers(); this.players = []; }
 
@@ -255,20 +264,20 @@ export class Room {
     this.revealed.clear();
     this.wipe();
     for (const p of this.players) { p.gained = 0; p.guessed = false; p.vote = 0; }
-    this.choices = this.pickWords();
+    this.choices = this.pickWords(this.opt.wordsFor?.(next.id, this.settings.lang) ?? null);
     this.schedule(TIMING.choose, () => this.beginDrawing(this.choices[Math.floor(this.random() * this.choices.length)]));
     this.sync();
   }
 
-  private pickWords(): string[] {
+  private pickWords(fixed: string[] | null): string[] {
     const { lang, wordCount, wordMode, customOnly } = this.settings;
     const onlyCustom = customOnly && this.custom.length >= MIN_CUSTOM_ONLY;
     const taken = new Set<string>();
     const draw = (): string => {
       // Mixed in with a language, each custom word comes up once. Alone, they repeat when they run out.
       const unused = this.custom.some((w) => !this.used.has(w) && !taken.has(w));
-      const useCustom = onlyCustom || (unused && this.random() < 0.5);
-      let pool = useCustom ? this.custom : WORDS[lang];
+      const useCustom = !fixed && (onlyCustom || (unused && this.random() < 0.5));
+      const pool = fixed ?? (useCustom ? this.custom : WORDS[lang]);
       let fresh = pool.filter((w) => !this.used.has(w) && !taken.has(w));
       if (!fresh.length) {
         // Every word has come up already, so let this list repeat.
@@ -280,7 +289,7 @@ export class Room {
       taken.add(w);
       return w;
     };
-    return Array.from({ length: wordCount }, () => (wordMode === 'combo' ? `${draw()}+${draw()}` : draw()));
+    return Array.from({ length: wordCount }, () => (wordMode === 'combo' && !fixed ? `${draw()}+${draw()}` : draw()));
   }
 
   private beginDrawing(word: string) {
@@ -457,7 +466,7 @@ export class Room {
       you: id, code: this.code, isPublic: this.isPublic, phase: this.phase,
       players: this.players.map((p, i) => ({
         id: p.id, name: p.name, avatar: p.avatar, score: p.score, gained: p.gained, guessed: p.guessed,
-        owner: i === 0 && !this.isPublic, host: p.id === this.opt.hostId,
+        owner: i === 0 && !this.isPublic, host: p.id === this.opt.hostId, bot: !!this.opt.isBot?.(p.id),
       })),
       settings: this.settings, customCount: this.custom.length, round: this.round, turn: this.turn, drawerId: this.drawerId,
       msLeft: this.deadline === null ? null : Math.max(0, this.deadline - this.clock.now()), msTotal: this.total,

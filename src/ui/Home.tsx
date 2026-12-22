@@ -69,6 +69,7 @@ export function Home({ open }: { open: (p: Panel) => void }) {
             <input id="code" aria-label="Room code" className="codein" placeholder="Room code" value={code} autoCapitalize="characters" autoComplete="off" spellCheck={false} onChange={(e) => setCode(cleanCode(e.target.value))} />
             <button className="btn" disabled={code.length !== CODE_LENGTH}>Join</button>
           </form>
+          <button className="btn" onClick={() => g.practice()}>Practice with bots</button>
         </div>
       </section>
 

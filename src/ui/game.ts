@@ -5,6 +5,7 @@ import { loadPrefs, savePrefs } from './prefs.ts';
 import type { Prefs } from './prefs.ts';
 import { play, setVolume } from './sound.ts';
 import { renderToImage } from './paint.ts';
+import { openSolo } from '../shared/bots.ts';
 
 export interface GalleryItem { key: number; word: string; by: string; img: string; ops: DrawOp[] }
 export type ChatLine = ChatMsg & { key: number };
@@ -72,6 +73,17 @@ class Game {
     } catch (e) {
       if (current()) this.home(e instanceof Error ? e.message : 'Something went wrong while connecting.');
     }
+  }
+
+  /** A practice room with bots. It runs entirely on this device, so it works offline. */
+  practice() {
+    this.attempt++;
+    this.reset();
+    this.intent = null;
+    this.error = '';
+    const { name, avatar, clientId, lang } = this.prefs;
+    const solo = openSolo({ lang, profile: { name: name || 'You', avatar, clientId }, onMessage: (m) => this.receive(m) });
+    this.session = { hosting: false, send: solo.send, close: solo.close };
   }
 
   leave() { this.attempt++; this.session?.close(); this.home(''); }

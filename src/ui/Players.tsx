@@ -44,7 +44,7 @@ export function Players() {
               <button disabled={you} onClick={() => setWho(p.id)}>
                 <span className="rank">{ranks.get(p.id)}</span>
                 <span className="face"><Blot a={p.avatar} />{draws && <i><Icon n="brush" size={14} /></i>}{p.guessed && <i><Icon n="check" size={14} /></i>}</span>
-                <span className="who"><b>{p.name}</b><small>{p.score} pts{you && ' · you'}{g.muted.has(p.id) && ' · muted'}</small></span>
+                <span className="who"><b>{p.name}</b><small>{p.score} pts{you && ' · you'}{p.bot && ' · bot'}{g.muted.has(p.id) && ' · muted'}</small></span>
                 <span className="sr">{draws ? 'is drawing' : p.guessed ? 'guessed it' : ''}</span>
               </button>
             </li>

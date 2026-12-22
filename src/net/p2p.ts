@@ -11,6 +11,8 @@ const roomPeer = (code: string) => `${PREFIX}-room-${code}`;
 const publicPeer = (lang: Lang, slot: number) => `${PREFIX}-open-${lang}-${slot}`;
 const PUBLIC_SLOTS = 4;
 const ME = 'host';
+// These only help players find a direct route. There is no relay, so very strict networks need a Blotties server.
+const OPTIONS = { debug: 0, config: { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] } };
 
 class NetError extends Error {
   type: string;
@@ -19,7 +21,7 @@ class NetError extends Error {
 
 function openPeer(id?: string): Promise<Peer> {
   return new Promise((resolve, reject) => {
-    const peer = id ? new Peer(id, { debug: 0 }) : new Peer({ debug: 0 });
+    const peer = id ? new Peer(id, OPTIONS) : new Peer(OPTIONS);
     const timer = setTimeout(() => fail('timeout', "Couldn't reach the matchmaking service. Check your internet connection."), 15000);
     const fail = (type: string, message: string) => { clearTimeout(timer); peer.destroy(); reject(new NetError(type, message)); };
     peer.once('open', () => { clearTimeout(timer); peer.removeAllListeners('error'); peer.on('error', () => {}); resolve(peer); });
@@ -29,18 +31,18 @@ function openPeer(id?: string): Promise<Peer> {
 
 type Found = { conn: DataConnection; players: number; max: number };
 
-/** Tries a room address. Resolves to null when nobody is hosting there. */
-function probe(peer: Peer, target: string, ms: number): Promise<Found | null> {
+/** Tries a room address. Null means nobody is hosting there; 'blocked' means someone is, but we can't get through. */
+function probe(peer: Peer, target: string, ms: number): Promise<Found | 'blocked' | null> {
   return new Promise((resolve) => {
     const conn = peer.connect(target, { reliable: true, serialization: 'json' });
-    const done = (v: Found | null) => {
+    const done = (v: Found | 'blocked' | null) => {
       clearTimeout(timer);
       peer.off('error', onError);
       conn.off('data', onData);
-      if (!v) conn.close();
+      if (!v || v === 'blocked') conn.close();
       resolve(v);
     };
-    const timer = setTimeout(() => done(null), ms);
+    const timer = setTimeout(() => done('blocked'), ms);
     const onError = (e: Error) => { if (e.message.includes(target)) done(null); };
     const onData = (raw: unknown) => {
       const m = raw as ServerMsg;
@@ -149,8 +151,8 @@ async function quick(lang: Lang, profile: Profile, h: Handlers): Promise<Session
     const peer = await openPeer();
     const slots = Array.from({ length: PUBLIC_SLOTS }, (_, i) => i);
     const found = await Promise.all(slots.map((s) => probe(peer, publicPeer(lang, s), 7000)));
-    const open = found.filter((f): f is Found => !!f && f.players < f.max).sort((a, b) => b.players - a.players);
-    for (const f of found) if (f && f !== open[0]) f.conn.close();
+    const open = found.filter((f): f is Found => !!f && f !== 'blocked' && f.players < f.max).sort((a, b) => b.players - a.players);
+    for (const f of found) if (f && f !== 'blocked' && f !== open[0]) f.conn.close();
     if (open[0]) return guest(peer, open[0], profile, h);
     peer.destroy();
     // Nobody is waiting, so open a public room at the first free address.
@@ -174,6 +176,11 @@ export async function connectP2P(intent: Intent, profile: Profile, h: Handlers):
   }
   const peer = await openPeer();
   const found = await probe(peer, roomPeer(intent.code), 15000);
-  if (!found) { peer.destroy(); throw new Error(`No room found with the code ${intent.code}.`); }
+  if (!found || found === 'blocked') {
+    peer.destroy();
+    throw new Error(found
+      ? "That room exists, but your network and the host's won't connect directly. Try another network, such as mobile data, or use a game server (see Settings)."
+      : `No room found with the code ${intent.code}.`);
+  }
   return guest(peer, found, profile, h);
 }

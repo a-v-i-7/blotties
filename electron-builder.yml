@@ -17,6 +17,8 @@ mac:
   category: public.app-category.games
   identity: '-'
   hardenedRuntime: false
+  extendInfo:
+    NSLocalNetworkUsageDescription: Blotties connects directly to other players, including those on your own network.
   target: [{ target: dmg, arch: [arm64, x64] }]
 dmg: { artifactName: 'Blotties-macOS-${arch}.${ext}' }
 linux:

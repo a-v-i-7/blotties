@@ -92,6 +92,7 @@ export function Lobby({ open }: { open: (p: Panel) => void }) {
   const s = g.state!;
   const owner = s.players.some((p) => p.id === s.you && p.owner);
   const secs = useSeconds();
+  const solo = s.code === 'BOTS';
   const [note, setNote] = useState('');
   const [who, setWho] = useState<string | null>(null);
   const picked = s.players.find((p) => p.id === who);
@@ -114,13 +115,13 @@ export function Lobby({ open }: { open: (p: Panel) => void }) {
           <p role="status">{s.msLeft === null ? 'Waiting for one more player. The game starts by itself.' : `Starting in ${secs}`}</p>
           <RoomSettings owner={false} />
         </> : <>
-          <div className="invite">
+          {solo ? <div><h2>Practice with bots</h2><p>Works offline. Bots can't see what you draw. They guess from the letters, the hints and some luck.</p></div> : <div className="invite">
             <div><span>Room code</span><output>{s.code}</output></div>
             <button className="btn" onClick={share}><Icon n="copy" size={18} />{note || 'Share code'}</button>
-          </div>
+          </div>}
           <RoomSettings owner={owner} />
           {owner
-            ? <button className="btn primary big" disabled={s.players.length < 2} onClick={() => g.send({ t: 'start' })}>{s.players.length < 2 ? 'Waiting for a second player' : 'Start game'}</button>
+            ? <button className="btn primary big" disabled={s.players.length < 2} onClick={() => g.send({ t: 'start' })}>{s.players.length < 2 ? (solo ? 'No bots left' : 'Waiting for a second player') : 'Start game'}</button>
             : <p className="waiting" role="status">Waiting for {s.players[0].name} to start the game</p>}
         </>}
       </section>
@@ -129,7 +130,7 @@ export function Lobby({ open }: { open: (p: Panel) => void }) {
         <h2>{s.players.length} of {s.settings.maxPlayers} players</h2>
         <ul>
           {s.players.map((p) => (
-            <li key={p.id}><button disabled={p.id === s.you} onClick={() => setWho(p.id)}><Blot a={p.avatar} /><b>{p.name}</b><small>{p.id === s.you ? 'You' : p.owner ? 'Room owner' : ''}</small></button></li>
+            <li key={p.id}><button disabled={p.id === s.you} onClick={() => setWho(p.id)}><Blot a={p.avatar} /><b>{p.name}</b><small>{p.id === s.you ? 'You' : p.bot ? 'Bot' : p.owner ? 'Room owner' : ''}</small></button></li>
           ))}
         </ul>
       </section>

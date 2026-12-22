@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [game, match]
+        script: [playtest.mjs server game, playtest.mjs server match, bots-test.mjs]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -24,11 +24,11 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
-      - run: node scripts/playtest.mjs server ${{ matrix.part }}
+      - run: node scripts/${{ matrix.script }}
         env: { BROWSER: chrome }
       - uses: actions/upload-artifact@v7
         if: failure()
-        with: { name: 'shots-${{ matrix.part }}', path: shots }
+        with: { name: 'shots-${{ strategy.job-index }}', path: shots }
 
   desktop:
     strategy:
@@ -51,6 +51,10 @@ jobs:
         env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
       - name: Host and play a game in the packaged app
         run: ${{ matrix.run }} node scripts/desktop-test.mjs ${{ matrix.app }}
+        env: { BROWSER: chrome }
+      - name: On failure, check if two plain browsers can connect here at all
+        if: failure() && runner.os == 'macOS'
+        run: node scripts/playtest.mjs p2p match
         env: { BROWSER: chrome }
       - uses: actions/upload-artifact@v7
         with:

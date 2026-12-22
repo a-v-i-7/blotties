@@ -26,6 +26,7 @@ There is no iPhone download, because Apple only allows installs through its own 
 ## What's in it
 
 - Public games with anyone, or private rooms for 2 to 20 players with a 6-letter code
+- Practice against three bots, with no internet needed
 - Room settings: drawing time, rounds, word choices, letter hints, player limit
 - Normal, hidden and combination word modes, plus your own word lists
 - Words in English, Spanish, French, German, Portuguese and Italian
@@ -41,7 +42,7 @@ By default, players connect directly to whoever opened the room, and the free [P
 
 - The room closes if the person hosting leaves. In public games, everyone else is moved to a new room.
 - The host can see the IP addresses of the players in the room, as in any peer-to-peer game.
-- Some strict office or school networks block direct connections.
+- Some networks, mostly in offices and schools and on some mobile carriers, block direct connections. There is no relay to fall back on, so those players need a server.
 
 ### Running your own server
 
@@ -65,6 +66,8 @@ npm test                               # game rules and server tests
 npm run build
 node scripts/playtest.mjs server       # play full games in real browsers
 node scripts/playtest.mjs p2p
+node scripts/bots-test.mjs             # play the bots offline
+node scripts/doodle-sheet.mjs          # see everything the bots can draw
 ```
 
 The rules live in `src/shared/engine.ts` and run unchanged on a player's device or on the server. Pushing a tag such as `v1.0.1` builds every app and publishes a release.

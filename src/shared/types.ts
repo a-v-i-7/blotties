@@ -54,7 +54,7 @@ export type DrawOp =
 export type Phase = 'lobby' | 'choosing' | 'drawing' | 'reveal' | 'gameover';
 
 export interface PlayerView {
-  id: string; name: string; avatar: Avatar; score: number; gained: number; guessed: boolean; owner: boolean; host: boolean;
+  id: string; name: string; avatar: Avatar; score: number; gained: number; guessed: boolean; owner: boolean; host: boolean; bot: boolean;
 }
 
 export interface StateView {

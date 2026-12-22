@@ -257,11 +257,14 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; user-sel
   main { padding: calc(var(--st) + 10px) calc(var(--sr) + 12px) calc(var(--sb) + 10px) calc(var(--sl) + 12px); }
   .card { padding: 16px; }
   .home { display: block; max-width: 520px; }
-  .brand { text-align: center; padding: 6px 0 14px; }
+  .brand { text-align: center; padding: 0 0 10px; }
   .brand h1 { font-size: clamp(56px, 19vw, 92px); }
   .brand p { margin: 8px auto 0; font-size: 16px; }
-  .crew { margin: 12px auto 0; max-width: 300px; }
-  .homenav { justify-content: center; padding: 14px 0; }
+  .crew { margin: 6px auto 0; max-width: 250px; }
+  .home .card { gap: 12px; }
+  .home .btn.big { min-height: 52px; }
+  .friends, .friends form { gap: 8px; }
+  .homenav { justify-content: center; padding: 10px 0 0; }
   .lobby { display: block; overflow-y: auto; }
   .lobby > * + * { margin-top: 14px; }
   .setup { max-height: none; }

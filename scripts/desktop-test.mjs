@@ -7,6 +7,9 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 mkdirSync('shots', { recursive: true });
 const flags = [`--remote-debugging-port=9377`, `--user-data-dir=${mkdtempSync(join(tmpdir(), 'blotties-'))}`];
+// Build machines for Mac can't look up the disguised local addresses that browsers use between apps.
+const plain = process.platform === 'darwin' ? ['--disable-features=WebRtcHideLocalIpsWithMdns'] : [];
+flags.push(...plain);
 if (process.platform === 'linux') flags.push('--no-sandbox');
 const app = spawn(process.argv[2], flags, { stdio: 'ignore' });
 const srv = spawn(process.execPath, ['server/index.ts'], { env: { ...process.env, PORT: '3240' }, stdio: ['ignore', 'pipe', 'inherit'] });
@@ -20,7 +23,7 @@ try {
   assert.equal(await a.evaluate(() => typeof window.require + typeof window.process), 'undefinedundefined');
   await a.getByRole('button', { name: 'Create a private room' }).click();
   const code = await a.locator('.invite output').textContent({ timeout: 30000 });
-  web = await chromium.launch({ channel: process.env.BROWSER ?? 'msedge' });
+  web = await chromium.launch({ channel: process.env.BROWSER ?? 'msedge', args: plain });
   const b = await web.newPage();
   await b.goto('http://localhost:3240');
   await b.getByLabel('Room code').fill(code); await b.getByRole('button', { name: 'Join' }).click();
