@@ -1,4 +1,4 @@
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 
 export const isNative = Capacitor.isNativePlatform();
 
@@ -51,6 +51,13 @@ export async function keepAwake(on: boolean) {
   } catch { /* not supported, or refused to save battery */ }
 }
 document.addEventListener('visibilitychange', () => { if (wantAwake && document.visibilityState === 'visible') void keepAwake(true); });
+
+const Nearby = registerPlugin<{ listen(o: { on: boolean }): Promise<void> }>('Nearby');
+/** Lets phones on the same Wi-Fi find each other. It uses some battery, so it is only on while needed. */
+export async function listenNearby(on: boolean) {
+  if (Capacitor.getPlatform() !== 'android') return;
+  await Nearby.listen({ on }).catch(() => { /* the relay still works without it */ });
+}
 
 export async function onBackButton(fn: () => boolean) {
   if (!isNative) return () => {};

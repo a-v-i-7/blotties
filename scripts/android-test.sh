@@ -61,6 +61,8 @@ tap $A 'text="Create a private room"'
 wait_for $A 'text="Waiting for a second player"'; snap $A lobby
 code=$(grep -oE 'text="[A-HJ-NP-Z2-9]{6}"' <<<"$ui" | head -1 | cut -d'"' -f2)
 echo "Room $code"
+nearby() { adb -s "$1" shell dumpsys wifi | grep -c "blotties-nearby" || true; }
+[ "$(nearby $A)" -gt 0 ] || { echo "FAIL: the host isn't listening for phones on the same Wi-Fi"; adb -s $A shell dumpsys wifi | grep -i -A4 multicast | head -40; exit 1; }
 
 wait_for $B 'resource-id="code"'
 tap $B 'resource-id="code"'; sleep 1
@@ -68,6 +70,15 @@ adb -s $B shell input text "$code"; sleep 1
 wait_for $B 'text="Join"'; tap $B 'text="Join"'
 wait_for $B 'text="Waiting for [^"]* to start'; snap $B joined
 echo "The second phone joined"
+wait_for $B 'text="Leave"'
+held() { adb -s "$1" shell dumpsys wifi | sed -n '/Multicast Locks held/,/^ *$/p' | grep -c "blotties-nearby" || true; }
+echo "Listening for nearby phones: host $(held $A), joined player $(held $B)"
+[ "$(held $A)" -gt 0 ] && [ "$(held $B)" -eq 0 ] || { echo "FAIL: only the host should still be listening"; for d in $A $B; do echo "== $d"; adb -s $d shell dumpsys wifi | grep -i -A6 "multicast" | head -40; done; exit 1; }
+# Say which route was used, so a passing test never hides what it covered.
+wait_for $B 'text="Settings"'; tap $B 'text="Settings"'
+wait_for $B 'text="Connected [^"]*"'; echo "Route: $(grep -oE 'text="Connected [^"]*"' <<<"$ui" | head -1)"
+adb -s $B shell input keyevent KEYCODE_BACK
+wait_for $B 'text="Waiting for [^"]* to start'
 wait_for $A 'text="Start game"'
 
 # Sharing a code means leaving the app for a while.

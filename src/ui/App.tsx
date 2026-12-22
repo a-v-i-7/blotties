@@ -5,7 +5,7 @@ import { Lobby } from './Lobby.tsx';
 import { Table } from './Table.tsx';
 import { Dialog, Help, SettingsDialog } from './dialogs.tsx';
 import { Blot } from './Blot.tsx';
-import { isNative, keepAwake, onBackButton } from './platform.ts';
+import { isNative, keepAwake, listenNearby, onBackButton } from './platform.ts';
 
 export type Panel = 'settings' | 'help' | 'leave' | null;
 
@@ -25,6 +25,9 @@ export function App() {
   }, [panel, g]);
 
   useEffect(() => { if (isNative) void keepAwake(g.screen === 'room'); }, [g.screen]);
+  // Friends can join a host at any time. Everyone else only needs this until they are in.
+  const nearby = g.hosting || (g.screen === 'connecting' && !g.prefs.server);
+  useEffect(() => { void listenNearby(nearby); }, [nearby]);
   useEffect(() => { if (g.screen !== 'room' && panel === 'leave') setPanel(null); }, [g.screen, panel]);
 
   return (
