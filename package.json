@@ -1,0 +1,45 @@
+{
+  "name": "blotties",
+  "productName": "Blotties",
+  "version": "1.0.0",
+  "description": "A draw-and-guess party game for desktop and mobile.",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test": "node --test \"test/*.test.ts\"",
+    "server": "node server/index.ts",
+    "desktop": "vite build && electron .",
+    "dist": "npm run build && electron-builder --publish never",
+    "android:sync": "npm run build && cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/app": "^9.0.3",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/share": "^9.0.3",
+    "@fontsource-variable/figtree": "^5.3.1",
+    "@fontsource/bagel-fat-one": "^5.3.1",
+    "peerjs": "^1.5.5",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/ws": "^8.18.2",
+    "@vitejs/plugin-react": "^6.4.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  }
+}

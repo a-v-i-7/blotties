@@ -1,0 +1,25 @@
+appId: app.blotties.game
+productName: Blotties
+copyright: MIT licensed
+directories: { output: release, buildResources: build }
+files: [dist, electron, package.json, '!node_modules']
+asar: true
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  onlyLoadAppFromAsar: true
+win:
+  target: [{ target: nsis, arch: [x64] }, { target: portable, arch: [x64] }]
+nsis: { artifactName: 'Blotties-Windows-Setup.${ext}', oneClick: true, perMachine: false }
+portable: { artifactName: 'Blotties-Windows-Portable.${ext}' }
+mac:
+  category: public.app-category.games
+  identity: '-'
+  hardenedRuntime: false
+  target: [{ target: dmg, arch: [arm64, x64] }]
+dmg: { artifactName: 'Blotties-macOS-${arch}.${ext}' }
+linux:
+  category: Game
+  target: [{ target: AppImage, arch: [x64] }]
+appImage: { artifactName: 'Blotties-Linux.${ext}' }
