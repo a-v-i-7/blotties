@@ -36,7 +36,6 @@ jobs:
       matrix:
         include:
           - { os: windows-latest, app: release/win-unpacked/Blotties.exe }
-          - { os: macos-latest, app: release/mac-arm64/Blotties.app/Contents/MacOS/Blotties }
           - { os: ubuntu-latest, app: release/linux-unpacked/blotties, run: xvfb-run -a }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
@@ -52,16 +51,11 @@ jobs:
       - name: Host and play a game in the packaged app
         run: ${{ matrix.run }} node scripts/desktop-test.mjs ${{ matrix.app }}
         env: { BROWSER: chrome }
-      - name: On failure, check if two plain browsers can connect here at all
-        if: failure() && runner.os == 'macOS'
-        run: node scripts/playtest.mjs p2p match
-        env: { BROWSER: chrome }
       - uses: actions/upload-artifact@v7
         with:
           name: app-${{ matrix.os }}
           path: |
             release/Blotties-*.exe
-            release/Blotties-*.dmg
             release/Blotties-*.AppImage
           if-no-files-found: error
 
@@ -120,3 +114,11 @@ jobs:
         with: { pattern: 'app-*', merge-multiple: true, path: files }
       - run: gh release create "$GITHUB_REF_NAME" files/* --repo "$GITHUB_REPOSITORY" --title "Blotties $GITHUB_REF_NAME" --generate-notes
         env: { GH_TOKEN: '${{ github.token }}' }
+
+  # Mac machines can be scarce, so Mac files are added to a release after it is out.
+  mac:
+    needs: release
+    permissions:
+      contents: write
+    uses: ./.github/workflows/mac.yml
+    with: { tag: '${{ github.ref_name }}' }

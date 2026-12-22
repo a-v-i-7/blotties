@@ -1,0 +1,33 @@
+name: Mac
+# Builds and tests the Mac app for a release that already exists, then adds it to that release.
+on:
+  workflow_dispatch:
+    inputs:
+      tag: { description: 'Release to add the Mac app to, such as v1.0.0', required: true, type: string }
+  workflow_call:
+    inputs:
+      tag: { required: true, type: string }
+permissions:
+  contents: write
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    env: { TAG: '${{ inputs.tag }}', BROWSER: chrome }
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: 'refs/tags/${{ inputs.tag }}' }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm version "${TAG#v}" --no-git-tag-version --allow-same-version
+      - run: npm run dist
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+      - name: Host and play a game in the packaged app
+        run: node scripts/desktop-test.mjs release/mac-arm64/Blotties.app/Contents/MacOS/Blotties
+      - name: On failure, check if two plain browsers can connect here at all
+        if: failure()
+        run: node scripts/playtest.mjs p2p match
+      - run: gh release upload "$TAG" release/Blotties-*.dmg --clobber --repo "$GITHUB_REPOSITORY"
+        env: { GH_TOKEN: '${{ github.token }}' }
