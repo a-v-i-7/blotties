@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { isLetter } from '../shared/text.ts';
 import type { StateView } from '../shared/types.ts';
+import { moves, ordinal, ranks, started } from '../shared/rank.ts';
 import { useGame } from './game.ts';
 import { Blot } from './Blot.tsx';
 import { Canvas, Tools } from './Board.tsx';
@@ -67,13 +68,23 @@ function Overlay({ s }: { s: StateView }) {
     );
   }
   if (s.phase === 'reveal') {
-    const list = [...s.players].sort((a, b) => b.gained - a.gained);
+    const list = [...s.players].sort((a, b) => b.score - a.score || b.gained - a.gained);
+    const places = ranks(s.players), moved = moves(s.players), scored = started(s.players);
     const last = g.gallery.find((x) => x.key === s.turn);
     return (
       <div className="overlay">
         <p>{s.endReason === 'all' ? 'Everyone guessed it!' : s.endReason === 'left' ? 'The artist left' : "Time's up"}</p>
         {s.word && <h2>{s.word.replace('+', ' + ')}</h2>}
-        <ul className="gains">{list.map((p) => <li key={p.id}><Blot a={p.avatar} size={30} /><span>{p.name}</span><b className={p.gained ? 'plus' : ''}>{p.gained ? `+${p.gained}` : '0'}</b></li>)}</ul>
+        <ul className="gains">{list.map((p) => {
+          const m = scored ? moved.get(p.id)! : 0;
+          return (
+            <li key={p.id} className={p.id === s.you ? 'me' : ''}>
+              <em>{scored ? places.get(p.id) : '–'}</em><Blot a={p.avatar} size={30} /><span>{p.name}</span>
+              {m !== 0 && <i className={m > 0 ? 'rose' : 'fell'} aria-label={`${m > 0 ? 'up' : 'down'} ${Math.abs(m)}`}>{m > 0 ? '▲' : '▼'}{Math.abs(m)}</i>}
+              <b className={p.gained ? 'plus' : ''}>{p.gained ? `+${p.gained}` : '0'}</b><small>{p.score}</small>
+            </li>
+          );
+        })}</ul>
         {last && <button className="btn small" onClick={() => saveImage(renderToImage(last.ops, 1.5), last.word)}><Icon n="save" size={18} />Save drawing</button>}
       </div>
     );
@@ -85,7 +96,8 @@ function Overlay({ s }: { s: StateView }) {
     return (
       <div className="overlay final">
         <h2>{list.filter((p) => p.score === list[0].score).map((p) => p.name).join(' and ')} {list[1]?.score === list[0].score ? 'win' : 'wins'}!</h2>
-        <ol className="podium">{[top[1], top[0], top[2]].map((p) => p && <li key={p.id} className={`p${place(p.score)}`}><Blot a={p.avatar} /><b>{p.name}</b><span>{p.score}</span></li>)}</ol>
+        <ol className="podium">{[top[1], top[0], top[2]].map((p) => p && <li key={p.id} className={`p${place(p.score)}`}><Blot a={p.avatar} /><b>{p.name}</b><span>{ordinal(place(p.score))}<small>{p.score}</small></span></li>)}</ol>
+        {list.length > 3 && <ol className="rest">{list.slice(3).map((p) => <li key={p.id} className={p.id === s.you ? 'me' : ''}><em>{place(p.score)}</em><Blot a={p.avatar} size={26} /><span>{p.name}</span><small>{p.score}</small></li>)}</ol>}
         {g.gallery.length > 0 && <div className="gallery">{g.gallery.map((x) => (
           <button key={x.key} title="Save this drawing" onClick={() => saveImage(renderToImage(x.ops, 1.5), x.word)}><img src={x.img} alt={`${x.word}, drawn by ${x.by}`} /><b>{x.word}</b><small>by {x.by}</small></button>
         ))}</div>}
@@ -108,7 +120,7 @@ export function Table({ open }: { open: (p: Panel) => void }) {
   return (
     <main className={`table ${mine ? 'mine' : ''} ${drawing ? 'drawing' : ''}`}>
       <header className="top">
-        <div className="round">{s.round > 0 && <>Round <b>{s.round}</b> of {s.settings.rounds}</>}</div>
+        <div className="round">{s.round > 0 && <span className="rnd">Round <b>{s.round}</b> of {s.settings.rounds}</span>}{started(s.players) && <span className="place" title={`You are ${ordinal(ranks(s.players).get(s.you)!)} of ${s.players.length}`}><span className="sr">You are </span>{ordinal(ranks(s.players).get(s.you)!)}</span>}</div>
         <Word s={s} />
         <div className="actions">
           <button className="iconbtn light" aria-label="Settings" onClick={() => open('settings')}><Icon n="gear" /></button>

@@ -11,8 +11,10 @@ adb -s $B shell settings put global window_animation_scale 0
 
 snap() { adb -s "$1" exec-out screencap -p > "shots/android-$2.png"; }
 dump() { adb -s "$1" shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb -s "$1" shell cat /sdcard/ui.xml || true; }
+crashed() { adb -s "$1" logcat -b crash -d | grep -A25 "$PKG" || true; }
 wait_for() { # device, pattern
   for _ in $(seq 1 45); do ui=$(dump "$1"); if grep -qE "$2" <<<"$ui"; then return 0; fi; sleep 1; done
+  echo "Crash log:"; crashed "$1" | head -60; echo "In front:"; adb -s "$1" shell dumpsys activity activities | grep -m3 -E "ResumedActivity" || true
   echo "FAIL: $1 never showed: $2"; echo "It showed:"; grep -oE 'text="[^"]+"' <<<"$ui" | head -40
   snap $A fail-a; snap $B fail-b; return 1
 }
@@ -24,7 +26,16 @@ tap() { # device, attribute pattern; uses the last dump
 
 for d in $A $B; do
   adb -s $d install -r Blotties-Android.apk
-  adb -s $d shell am start -W -n $PKG/.MainActivity >/dev/null
+  adb -s $d logcat -b crash -c || true
+  # A freshly booted phone can bring its home screen back on top while it settles, so open the app until it stays.
+  for try in 1 2 3 4 5 6; do
+    adb -s $d shell am start -W -n $PKG/.MainActivity | grep -E "Status|TotalTime" || true
+    sleep 6
+    [ -z "$(crashed $d)" ] || { echo "FAIL: the app crashed on $d"; crashed $d; exit 1; }
+    front=$(adb -s $d shell dumpsys activity activities | grep -m1 ResumedActivity || true)
+    grep -q "$PKG" <<<"$front" && break
+    echo "$d opened attempt $try, but in front is: $front"
+  done
 done
 wait_for $A 'text="Create a private room"'; snap $A home
 tap $A 'text="Create a private room"'

@@ -147,7 +147,8 @@ legend { font-weight: 700; font-size: 15px; padding: 0 0 5px; }
   grid-template-areas: 'top top top' 'players stage chat' 'players tools chat';
 }
 .top { grid-area: top; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; color: #fff; min-height: 52px; }
-.round { font-weight: 600; }
+.round { font-weight: 600; display: flex; align-items: center; gap: 12px; }
+.place { font: 400 19px/1 var(--display); background: #fff; color: var(--ink); border-radius: 8px; padding: 6px 10px 7px; }
 .round b { font-size: 20px; }
 .actions { display: flex; justify-content: flex-end; }
 .word { font: 400 clamp(22px, 2.600vw, 34px)/1.1 var(--display); text-align: center; }
@@ -167,7 +168,9 @@ legend { font-weight: 700; font-size: 15px; padding: 0 0 5px; }
 .players button:hover:not(:disabled) { background: var(--shade); }
 .players .got button { background: #c9f2d9; }
 .players .draws button { background: #fff1a3; }
-.rank { font: 400 17px var(--display); width: 1.300em; text-align: center; }
+.rank { font: 400 17px/1 var(--display); min-width: 1.700em; padding: 5px 3px 6px; border-radius: 8px; text-align: center; flex: none; }
+.r1 { background: var(--yellow); } .r2 { background: #d3dbd7; } .r3 { background: #efc39b; }
+.players .draws .r1 { background: #ffc400; }
 .face { position: relative; width: 46px; flex: none; }
 .face svg:first-child { display: block; overflow: visible; }
 .face i { position: absolute; right: -4px; bottom: -2px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--ink); color: #fff; }
@@ -201,18 +204,24 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; user-sel
 .overlay h2 { font-size: clamp(24px, 6cqw, 44px); overflow-wrap: anywhere; }
 .choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 8px; }
 .choices .btn { white-space: normal; }
-.gains { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 2px 28px; width: min(100%, 520px); }
-.gains li { display: flex; align-items: center; gap: 8px; font-weight: 600; padding: 3px 0; }
-.gains span { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gains, .rest { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 2px 18px; width: min(100%, 580px); }
+.gains li, .rest li { display: flex; align-items: center; gap: 8px; font-weight: 600; padding: 3px 8px; border-radius: 8px; }
+.gains .me, .rest .me { background: var(--shade); }
+.gains em, .rest em { font: 400 18px/1 var(--display); min-width: 1.300em; }
+.gains i { font-style: normal; font-size: 13px; font-weight: 800; }
+.rose { color: var(--good); } .fell { color: var(--bad); }
+.gains small, .rest small { min-width: 2.800em; text-align: right; font-variant-numeric: tabular-nums; }
+.gains span, .rest span { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gains b { color: var(--soft); font-variant-numeric: tabular-nums; }
 .gains .plus { color: var(--good); }
 .podium { display: flex; align-items: flex-end; justify-content: center; gap: 10px; width: min(100%, 430px); }
 .podium li { flex: 1; display: grid; justify-items: center; }
 .podium svg { width: 74%; }
 .podium b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.podium span { width: 100%; font: 400 20px var(--display); padding-top: 6px; border-radius: 8px 8px 0 0; background: var(--shade); height: 34px; }
-.podium .p1 span { height: 74px; background: var(--yellow); font-size: 26px; }
-.podium .p2 span { height: 52px; }
+.podium span { width: 100%; font: 400 20px/1.1 var(--display); padding-top: 6px; border-radius: 8px 8px 0 0; background: var(--shade); height: 50px; }
+.podium small { display: block; font: 700 14px/1.2 'Figtree Variable', sans-serif; color: var(--ink); }
+.podium .p1 span { height: 84px; background: var(--yellow); font-size: 26px; }
+.podium .p2 span { height: 66px; }
 .gallery { display: flex; gap: 10px; overflow-x: auto; width: 100%; padding: 4px 4px 10px; }
 .gallery button { flex: 0 0 124px; display: grid; text-align: left; font-size: 14px; border-radius: 8px; }
 .gallery button:first-child { margin-left: auto; }
@@ -274,7 +283,9 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; user-sel
 
   .table { display: flex; flex-direction: column; gap: 8px; padding-inline: calc(var(--sl) + 8px) calc(var(--sr) + 8px); }
   .top { grid-template-columns: auto 1fr auto; min-height: 46px; gap: 6px; }
-  .round { font-size: 13px; line-height: 1.15; width: 62px; }
+  .round { font-size: 13px; line-height: 1.15; gap: 6px; }
+  .rnd { width: 52px; }
+  .place { font-size: 16px; padding: 5px 7px 6px; }
   .round b { font-size: 15px; }
   .word { font-size: clamp(18px, 5.500vw, 26px); }
   .stage { container-type: inline-size; flex: none; order: 1; }
@@ -289,9 +300,10 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; user-sel
   .players { order: 3; flex: none; align-self: stretch; padding: 4px; }
   .players ol { display: flex; gap: 4px; overflow-x: auto; }
   .players li { flex: none; }
-  .players button { padding: 3px 8px 3px 4px; gap: 5px; max-width: 150px; }
+  .players button { padding: 3px 8px 3px 4px; gap: 5px; max-width: 190px; }
   .players .face { width: 34px; }
-  .rank { display: none; }
+  .players small { white-space: nowrap; }
+  .rank { font-size: 14px; min-width: 1.600em; padding: 4px 2px 5px; }
   .face i { width: 18px; height: 18px; }
   .who { font-size: 14px; }
   .chat { order: 4; flex: 1; min-height: 96px; }
@@ -301,10 +313,11 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; user-sel
   .overlay { gap: 8px; padding: 10px; }
   .overlay h2 { font-size: clamp(20px, 6.500vw, 32px); }
   .overlay .btn.big { min-height: 48px; font-size: 18px; }
-  .gains { gap: 0 18px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); font-size: 14px; }
+  .gains, .rest { gap: 0; grid-template-columns: 1fr; font-size: 14px; }
+  .gains li, .rest li { padding: 1px 8px; }
   .podium { width: min(100%, 290px); }
   .podium svg { width: 58%; }
-  .podium .p1 span { height: 48px; } .podium .p2 span { height: 38px; } .podium span { height: 30px; }
+  .podium span { height: 42px; padding-top: 4px; font-size: 17px; } .podium .p1 span { height: 62px; font-size: 20px; } .podium .p2 span { height: 52px; }
 }
 @media (max-width: 380px) { .actions .iconbtn { width: 38px; } }
 
@@ -316,8 +329,8 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; user-sel
   .stage { container-type: size; }
   .sheet { width: min(100cqw, calc((100cqh - 26px) * 4 / 3)); min-width: 0; }
   .ruler { height: 26px; }
-  .top { grid-template-columns: 1fr auto; min-height: 0; }
-  .round { display: none; }
+  .top { grid-template-columns: auto 1fr auto; min-height: 0; }
+  .rnd { display: none; }
   .word { font-size: 18px; }
   .players { align-self: start; padding: 3px; }
   .players ol { display: flex; overflow-x: auto; }

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { PlayerView } from '../shared/types.ts';
+import { ordinal, ranks, started } from '../shared/rank.ts';
 import { useGame } from './game.ts';
 import { Blot } from './Blot.tsx';
 import { Icon } from './icons.tsx';
@@ -31,7 +32,7 @@ export function Players() {
   const g = useGame();
   const s = g.state!;
   const [who, setWho] = useState<string | null>(null);
-  const ranks = new Map(s.players.map((p) => [p.id, 1 + s.players.filter((q) => q.score > p.score).length]));
+  const places = ranks(s.players), scored = started(s.players);
   const list = [...s.players].sort((a, b) => b.score - a.score);
   const open = s.players.find((p) => p.id === who);
   return (
@@ -42,7 +43,7 @@ export function Players() {
           return (
             <li key={p.id} className={`${p.guessed ? 'got' : ''} ${draws ? 'draws' : ''} ${you ? 'you' : ''}`}>
               <button disabled={you} onClick={() => setWho(p.id)}>
-                <span className="rank">{ranks.get(p.id)}</span>
+                <span className={`rank ${scored ? `r${places.get(p.id)}` : ''}`} aria-label={scored ? `${ordinal(places.get(p.id)!)} place` : 'No place yet'}>{scored ? places.get(p.id) : '–'}</span>
                 <span className="face"><Blot a={p.avatar} />{draws && <i><Icon n="brush" size={14} /></i>}{p.guessed && <i><Icon n="check" size={14} /></i>}</span>
                 <span className="who"><b>{p.name}</b><small>{p.score} pts{you && ' · you'}{p.bot && ' · bot'}{g.muted.has(p.id) && ' · muted'}</small></span>
                 <span className="sr">{draws ? 'is drawing' : p.guessed ? 'guessed it' : ''}</span>
