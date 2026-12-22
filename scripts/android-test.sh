@@ -35,15 +35,26 @@ tap() { # device, attribute pattern; uses the last dump
 for d in $A $B; do
   adb -s $d install -r Blotties-Android.apk
   adb -s $d logcat -b crash -c || true
-  # A freshly booted phone can bring its home screen back on top while it settles, so open the app until it stays.
-  for try in 1 2 3 4 5 6; do
-    adb -s $d shell am start -W -n $PKG/.MainActivity | grep -E "Status|TotalTime" || true
-    sleep 6
+done
+
+front() { adb -s "$1" shell dumpsys activity activities | grep -m1 ResumedActivity || true; }
+# A freshly booted phone puts its home screen back on top while it settles. Let that finish on both before opening the game.
+for d in $A $B; do
+  for _ in $(seq 1 40); do front $d | grep -qi launcher && break; sleep 2; done
+done
+sleep 20
+for d in $A $B; do
+  steady=0
+  for _ in $(seq 1 24); do
+    if front $d | grep -q "$PKG"; then steady=$((steady + 1)); [ $steady -ge 4 ] && break
+    else
+      steady=0; echo "$d: opening the game (in front: $(front $d | grep -oE '[a-zA-Z0-9_.]+/[a-zA-Z0-9_.]+' | head -1); game process: $(adb -s $d shell pidof $PKG || echo none))"
+      adb -s $d shell am start -W -n $PKG/.MainActivity | grep -E "Status|TotalTime" || true
+    fi
     [ -z "$(crashed $d)" ] || { echo "FAIL: the app crashed on $d"; crashed $d; exit 1; }
-    front=$(adb -s $d shell dumpsys activity activities | grep -m1 ResumedActivity || true)
-    grep -q "$PKG" <<<"$front" && break
-    echo "$d opened attempt $try, but in front is: $front"
+    sleep 3
   done
+  [ $steady -ge 4 ] || { echo "FAIL: the game never stayed open on $d"; exit 1; }
 done
 wait_for $A 'text="Create a private room"'; snap $A home
 tap $A 'text="Create a private room"'
