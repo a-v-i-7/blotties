@@ -1,22 +1,49 @@
 #!/usr/bin/env bash
-# Installs the APK on a running emulator, opens a private room and checks that a room code appears.
+# Installs the APK on two emulators, each behind its own network, and has one join the other's room.
 set -euo pipefail
 mkdir -p shots
-adb install -r Blotties-Android.apk
-adb logcat -c
-adb shell am start -W -n app.blotties.game/.MainActivity
-dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb shell cat /sdcard/ui.xml || true; }
-wait_for() {
-  for _ in $(seq 1 40); do ui=$(dump); if grep -q "$1" <<<"$ui"; then return 0; fi; sleep 2; done
-  echo "Never saw: $1"; adb exec-out screencap -p > shots/android-fail.png; adb logcat -d | grep -iE "chromium|capacitor|AndroidRuntime" | tail -40; return 1
+A=emulator-5554 B=emulator-5556 PKG=app.blotties.game
+
+echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n second --package "system-images;android-34;google_apis;x86_64" --device pixel_6 >/dev/null
+"$ANDROID_HOME/emulator/emulator" -avd second -port 5556 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 -cores 2 >/dev/null 2>&1 &
+timeout 300 adb -s $B wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+adb -s $B shell settings put global window_animation_scale 0
+
+snap() { adb -s "$1" exec-out screencap -p > "shots/android-$2.png"; }
+dump() { adb -s "$1" shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb -s "$1" shell cat /sdcard/ui.xml || true; }
+wait_for() { # device, pattern
+  for _ in $(seq 1 45); do ui=$(dump "$1"); if grep -qE "$2" <<<"$ui"; then return 0; fi; sleep 1; done
+  echo "FAIL: $1 never showed: $2"; echo "It showed:"; grep -oE 'text="[^"]+"' <<<"$ui" | head -40
+  snap $A fail-a; snap $B fail-b; return 1
 }
-tap() {
-  read -r a b c d < <(grep -oE "text=\"$1\"[^>]*bounds=\"[^\"]*\"" <<<"$ui" | head -1 | grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | tr -c '0-9\n' ' ' | xargs)
-  adb shell input tap $(((a + c) / 2)) $(((b + d) / 2))
+tap() { # device, attribute pattern; uses the last dump
+  local a b c d
+  read -r a b c d < <(grep -oE "$2[^>]*bounds=\"[^\"]*\"" <<<"$ui" | head -1 | grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | tr -c '0-9\n' ' ' | xargs)
+  adb -s "$1" shell input tap $(((a + c) / 2)) $(((b + d) / 2))
 }
-wait_for "Create a private room"
-adb exec-out screencap -p > shots/android-home.png
-tap "Create a private room"
-wait_for "Waiting for a second player"
-adb exec-out screencap -p > shots/android-lobby.png
-echo "PASS: the APK installs, starts and opens a room"
+
+for d in $A $B; do
+  adb -s $d install -r Blotties-Android.apk
+  adb -s $d shell am start -W -n $PKG/.MainActivity >/dev/null
+done
+wait_for $A 'text="Create a private room"'; snap $A home
+tap $A 'text="Create a private room"'
+wait_for $A 'text="Waiting for a second player"'; snap $A lobby
+code=$(grep -oE 'text="[A-HJ-NP-Z2-9]{6}"' <<<"$ui" | head -1 | cut -d'"' -f2)
+echo "Room $code"
+
+wait_for $B 'resource-id="code"'
+tap $B 'resource-id="code"'; sleep 1
+adb -s $B shell input text "$code"; sleep 1
+wait_for $B 'text="Join"'; tap $B 'text="Join"'
+wait_for $B 'text="Waiting for [^"]* to start'; snap $B joined
+echo "The second phone joined"
+wait_for $A 'text="Start game"'
+
+# Sharing a code means leaving the app for a while.
+adb -s $A shell input keyevent KEYCODE_HOME; sleep 20
+adb -s $A shell am start -n $PKG/.MainActivity >/dev/null
+wait_for $A 'text="Start game"'; tap $A 'text="Start game"'
+wait_for $A 'Pick a word to draw'; snap $A choose
+wait_for $B 'is choosing a word'; snap $B wait
+echo "PASS: two Android devices joined and started a game, even after the host left the app for 20 seconds"

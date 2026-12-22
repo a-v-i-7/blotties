@@ -5,7 +5,7 @@ import { Lobby } from './Lobby.tsx';
 import { Table } from './Table.tsx';
 import { Dialog, Help, SettingsDialog } from './dialogs.tsx';
 import { Blot } from './Blot.tsx';
-import { onBackButton } from './platform.ts';
+import { isNative, keepAwake, onBackButton } from './platform.ts';
 
 export type Panel = 'settings' | 'help' | 'leave' | null;
 
@@ -24,6 +24,7 @@ export function App() {
     return () => { gone = true; off(); };
   }, [panel, g]);
 
+  useEffect(() => { if (isNative) void keepAwake(g.screen === 'room'); }, [g.screen]);
   useEffect(() => { if (g.screen !== 'room' && panel === 'leave') setPanel(null); }, [g.screen, panel]);
 
   return (

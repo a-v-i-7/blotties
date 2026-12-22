@@ -1,7 +1,7 @@
 {
   "name": "blotties",
   "productName": "Blotties",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A draw-and-guess party game for desktop and mobile.",
   "private": true,
   "type": "module",
@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test": "node --test \"test/*.test.ts\"",
+    "test": "node --test --test-force-exit \"test/*.test.ts\"",
     "server": "node server/index.ts",
     "desktop": "vite build && electron .",
     "dist": "npm run build && electron-builder --publish never",

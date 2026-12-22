@@ -1,11 +1,11 @@
-// Plays real games in several browser windows. Usage: node scripts/playtest.mjs [server|p2p] [game|match]  (no second argument plays both parts)
+// Plays real games in several browser windows. Usage: node scripts/playtest.mjs [server|p2p|relay] [game|match]  (no second argument plays both parts)
 import { chromium } from 'playwright-core';
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
 const mode = process.argv[2] ?? 'server', part = process.argv[3] ?? 'all';
-const PORT = 3221 + (mode === 'p2p' ? 1 : 0) + (part === 'match' ? 2 : 0), URL_ = `http://localhost:${PORT}`;
+const PORT = 3221 + ({ p2p: 1, relay: 4 }[mode] ?? 0) + (part === 'match' ? 2 : 0), URL_ = `http://localhost:${PORT}`;
 mkdirSync('shots', { recursive: true });
 const srv = spawn(process.execPath, ['server/index.ts'], { env: { ...process.env, PORT: String(PORT) }, stdio: ['ignore', 'pipe', 'inherit'] });
 await new Promise((r) => srv.stdout.once('data', r));
@@ -17,6 +17,8 @@ async function player(name, avatar, opts = {}) {
   await ctx.addInitScript(([n, a, s]) => {
     if (!localStorage.getItem('blotties')) localStorage.setItem('blotties', JSON.stringify({ name: n, avatar: a, clientId: n, volume: 0, server: s }));
   }, [name, avatar, mode === 'server' ? `ws://localhost:${PORT}` : '']);
+  // Relay mode blocks every direct route, like two phones on strict networks.
+  if (mode === 'relay') await ctx.addInitScript(() => { const R = RTCPeerConnection; window.RTCPeerConnection = class extends R { constructor(c) { super({ ...c, iceTransportPolicy: 'relay' }); } }; });
   const page = await ctx.newPage();
   page.on('console', (m) => { if (m.type() === 'error') problems.push(`${name}: ${m.text()}`); });
   page.on('pageerror', (e) => problems.push(`${name}: ${e}`));
@@ -74,6 +76,7 @@ try {
   await bob.getByLabel('Room code').fill(code.toLowerCase());
   await bob.getByRole('button', { name: 'Join' }).click();
   await bob.getByText('Waiting for Ann').waitFor({ timeout: 25000 });
+  if (mode === 'relay') { await bob.getByRole('button', { name: 'Settings' }).click(); await bob.getByText('encrypted relay.').first().waitFor(); await bob.keyboard.press('Escape'); log('joined through the relay'); }
   await ann.getByLabel('Rounds').selectOption('2');
   await ann.getByLabel('Your own words').fill('zeppelin, igloo village');
   await bob.getByLabel('Say hello').fill('hi <b>all</b>'); await bob.keyboard.press('Enter');
@@ -138,15 +141,15 @@ try {
   await cal.getByLabel('Room code').fill(code); await cal.getByRole('button', { name: 'Join' }).click();
   await cal.getByText('You were banned from this room.').waitFor({ timeout: 20000 });
   await ann.getByRole('button', { name: 'Leave', exact: true }).click(); await ann.locator('.btn.danger').click();
-  if (mode === 'p2p') await bob.getByText('The host closed the room.').waitFor({ timeout: 15000 });
+  if (mode !== 'server') await bob.getByText('The host closed the room.').waitFor({ timeout: 15000 });
   else { await bob.getByText('Waiting for a second player').waitFor(); await bob.getByRole('button', { name: 'Leave', exact: true }).click(); await bob.locator('.btn.danger').click(); }
   await cal.getByLabel('Room code').fill('ZZZZZ9'); await cal.getByRole('button', { name: 'Join' }).click();
-  await cal.getByText('No room found with the code ZZZZZ9.').waitFor({ timeout: 25000 }); log('ban, leave and bad code handled');
+  await cal.getByText('No room found with the code ZZZZZ9.').waitFor({ timeout: 40000 }); log('ban, leave and bad code handled');
 
   }
   if (part !== 'game') {
   // Two strangers press play and end up together.
-  const lang = mode === 'p2p' ? 'pt' : 'en';
+  const lang = { p2p: 'pt', relay: 'it' }[mode] ?? 'en';
   await ann.getByLabel('Word language').selectOption(lang); await bob.getByLabel('Word language').selectOption(lang);
   await ann.getByRole('button', { name: 'Play with anyone' }).click();
   await ann.getByText('Waiting for one more player').waitFor({ timeout: 40000 });

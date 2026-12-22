@@ -25,6 +25,7 @@ class Game {
   muted = new Set<string>();
   ops: DrawOp[] = [];
   hosting = false;
+  route: Session['route'] | null = null;
   board: BoardListener | null = null;
 
   private session: Session | null = null;
@@ -59,6 +60,7 @@ class Game {
     const handlers: Handlers = {
       onMessage: (m) => { if (current()) this.receive(m); },
       onLost: (reason) => { if (current()) this.lost(reason); },
+      onStatus: (text) => { if (current() && this.screen === 'connecting') { this.connecting = text; this.changed(); } },
     };
     const { name, avatar, clientId, server } = this.prefs;
     const profile = { name, avatar, clientId };
@@ -69,6 +71,7 @@ class Game {
       if (!current()) return s.close();
       this.session = s;
       this.hosting = s.hosting;
+      this.route = s.route;
       this.changed();
     } catch (e) {
       if (current()) this.home(e instanceof Error ? e.message : 'Something went wrong while connecting.');
@@ -83,7 +86,8 @@ class Game {
     this.error = '';
     const { name, avatar, clientId, lang } = this.prefs;
     const solo = openSolo({ lang, profile: { name: name || 'You', avatar, clientId }, onMessage: (m) => this.receive(m) });
-    this.session = { hosting: false, send: solo.send, close: solo.close };
+    this.session = { hosting: false, route: 'offline', send: solo.send, close: solo.close };
+    this.route = 'offline';
   }
 
   leave() { this.attempt++; this.session?.close(); this.home(''); }
@@ -110,6 +114,7 @@ class Game {
     this.gallery = [];
     this.ops = [];
     this.hosting = false;
+    this.route = null;
     this.muted = new Set();
   }
 

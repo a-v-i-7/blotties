@@ -41,6 +41,17 @@ export async function saveImage(dataUrl: string, name: string) {
   a.click();
 }
 
+let lock: WakeLockSentinel | null = null;
+let wantAwake = false;
+/** A dark screen pauses the game on phones, and may close the room if this phone is hosting it. */
+export async function keepAwake(on: boolean) {
+  wantAwake = on;
+  try {
+    if (!on) { const l = lock; lock = null; await l?.release(); } else if (!lock || lock.released) lock = await navigator.wakeLock?.request('screen') ?? null;
+  } catch { /* not supported, or refused to save battery */ }
+}
+document.addEventListener('visibilitychange', () => { if (wantAwake && document.visibilityState === 'visible') void keepAwake(true); });
+
 export async function onBackButton(fn: () => boolean) {
   if (!isNative) return () => {};
   const { App } = await import('@capacitor/app');

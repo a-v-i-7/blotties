@@ -35,11 +35,12 @@ A Mac version is still being tested and will be added later. There is no iPhone 
 
 ## How players connect
 
-By default, players connect directly to whoever opened the room, and the free [PeerJS](https://peerjs.com) service introduces them. This means:
+By default, players connect to whoever opened the room. The free [PeerJS](https://peerjs.com) service introduces them, and they connect directly if their networks allow it. If not, the game switches to a relay by itself: public message brokers run by EMQX and HiveMQ. Everything sent through the relay is encrypted between the players, so the brokers can't read it. This means:
 
 - The room closes if the person hosting leaves. In public games, everyone else is moved to a new room.
-- The host can see the IP addresses of the players in the room, as in any peer-to-peer game.
-- Some networks, mostly in offices and schools and on some mobile carriers, block direct connections. There is no relay to fall back on, so those players need a server.
+- If you host on a phone, keep Blotties open. Phones pause apps in the background.
+- With a direct connection, the host can see the other player's IP address, as in any peer-to-peer game.
+- The relay brokers are free public services with no guarantees. For a group that plays often, your own server is more dependable.
 
 ### Running your own server
 
@@ -63,6 +64,7 @@ npm test                               # game rules and server tests
 npm run build
 node scripts/playtest.mjs server       # play full games in real browsers
 node scripts/playtest.mjs p2p
+node scripts/playtest.mjs relay        # with every direct connection blocked
 node scripts/bots-test.mjs             # play the bots offline
 node scripts/doodle-sheet.mjs          # see everything the bots can draw
 ```

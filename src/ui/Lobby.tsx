@@ -9,7 +9,7 @@ import { Chat } from './Chat.tsx';
 import { Icon } from './icons.tsx';
 import { PlayerDialog } from './Players.tsx';
 import { useSeconds } from './Table.tsx';
-import { shareCode } from './platform.ts';
+import { isNative, shareCode } from './platform.ts';
 import type { Panel } from './App.tsx';
 
 const MODES: Record<WordMode, { name: string; about: string }> = {
@@ -119,6 +119,7 @@ export function Lobby({ open }: { open: (p: Panel) => void }) {
             <div><span>Room code</span><output>{s.code}</output></div>
             <button className="btn" onClick={share}><Icon n="copy" size={18} />{note || 'Share code'}</button>
           </div>}
+          {g.hosting && isNative && <p>Keep Blotties open while friends join. The room runs on this phone.</p>}
           <RoomSettings owner={owner} />
           {owner
             ? <button className="btn primary big" disabled={s.players.length < 2} onClick={() => g.send({ t: 'start' })}>{s.players.length < 2 ? (solo ? 'No bots left' : 'Waiting for a second player') : 'Start game'}</button>

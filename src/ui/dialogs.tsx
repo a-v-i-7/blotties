@@ -34,6 +34,11 @@ export function Help({ close }: { close: () => void }) {
   );
 }
 
+const ROUTES = {
+  host: 'This device is running the room.', direct: 'Connected directly to the host.', relay: 'Connected to the host through the encrypted relay.',
+  server: 'Connected to your game server.', offline: 'Playing offline.',
+};
+
 export function SettingsDialog({ close }: { close: () => void }) {
   const g = useGame();
   const { prefs } = g;
@@ -62,6 +67,7 @@ export function SettingsDialog({ close }: { close: () => void }) {
 
   return (
     <Dialog title="Settings" close={close}>
+      {g.route && <p>{ROUTES[g.route]}</p>}
       <label className="field">Sound volume
         <input id="volume" type="range" min="0" max="1" step="0.05" value={prefs.volume} onChange={(e) => g.setPrefs({ volume: Number(e.target.value) })} onPointerUp={() => play('correct')} />
       </label>
@@ -81,7 +87,7 @@ export function SettingsDialog({ close }: { close: () => void }) {
           onChange={(e) => { setServer(e.target.value); const v = e.target.value.trim(); if (v === '' || /^wss?:\/\/[^\s/]+/.test(v)) g.setPrefs({ server: v }); }} />
         <small>{bad ? 'The address must start with wss:// or ws://' : url
           ? 'Everyone you play with needs this same server address.'
-          : 'Empty means players connect directly to whoever opened the room. That shares your IP address with the host, as in any peer-to-peer game.'}</small>
+          : 'Empty means players connect to whoever opened the room, directly if possible, which shares your IP address with the host. If that is blocked, an encrypted public relay is used.'}</small>
       </label>
     </Dialog>
   );

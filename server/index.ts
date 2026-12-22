@@ -55,7 +55,7 @@ wss.on('connection', (ws) => {
   sockets.set(id, ws);
   const beat = setInterval(() => {
     budget = 200;
-    if (Date.now() - seen > 40000) ws.terminate(); else say(ws, { t: 'ping' });
+    if (Date.now() - seen > 75000) ws.terminate(); else say(ws, { t: 'ping' });
   }, 5000);
 
   ws.on('message', (raw) => {

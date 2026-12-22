@@ -12,12 +12,15 @@ export interface Session {
   send(msg: ClientMsg): void;
   close(): void;
   readonly hosting: boolean;
+  readonly route: 'host' | 'direct' | 'relay' | 'server' | 'offline';
 }
 
 export interface Handlers {
   onMessage(msg: ServerMsg): void;
   /** The connection ended for a reason other than close(). */
   onLost(reason: string): void;
+  /** Something worth telling the player while they wait to get in. */
+  onStatus?(text: string): void;
 }
 
 export const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -27,4 +30,4 @@ export const makeCode = () =>
 export const cleanCode = (raw: string) => raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, CODE_LENGTH);
 
 export const PING_MS = 5000;
-export const SILENCE_MS = 40000;
+export const SILENCE_MS = 75000;

@@ -31,7 +31,7 @@ export function connectWS(url: string, intent: Intent, profile: Profile, h: Hand
           if (Date.now() - seen > SILENCE_MS) finish('Lost the connection to the server.');
           else if (ws.readyState === WebSocket.OPEN) ws.send('{"t":"ping"}');
         }, PING_MS);
-        resolve({ hosting: false, close: () => finish(null), send: (msg) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg)); } });
+        resolve({ hosting: false, route: 'server', close: () => finish(null), send: (msg) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg)); } });
       }
       if (m.t !== 'ping') h.onMessage(m);
     };
