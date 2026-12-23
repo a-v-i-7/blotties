@@ -6,3 +6,4 @@ shots/
 *.p12
 *.keystore
 .env*
+Blotties-Android.apk

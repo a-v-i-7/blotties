@@ -88,7 +88,11 @@ node scripts/playtest.mjs p2p
 node scripts/playtest.mjs relay        # with every direct connection blocked
 node scripts/bots-test.mjs             # play the bots offline
 node scripts/doodle-sheet.mjs          # see everything the bots can draw
+node scripts/attack-test.mjs           # try to take over someone's room
+npm run android:test                   # build the app and play it on two virtual Android phones
 ```
+
+`android:test` needs JDK 21, and an Android SDK with platform 37, build-tools 36, the emulator and the `android-34` `google_apis` `x86_64` image. Set `JAVA_HOME` and `ANDROID_HOME`, or put them in `~/AndroidTools` as `jdk-21` and `sdk`. On Windows, run it from Git Bash.
 
 The rules live in `src/shared/engine.ts` and run unchanged on a player's device or on the server. Pushing a tag such as `v1.0.1` builds every app and publishes a release.
 

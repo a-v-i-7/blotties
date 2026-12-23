@@ -14,7 +14,8 @@
     "server": "node server/index.ts",
     "desktop": "vite build && electron .",
     "dist": "npm run build && electron-builder --publish never",
-    "android:sync": "npm run build && cap sync android"
+    "android:sync": "npm run build && cap sync android",
+    "android:test": "bash scripts/android-local.sh"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.0",

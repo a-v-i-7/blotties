@@ -4,8 +4,10 @@ set -euo pipefail
 mkdir -p shots
 A=emulator-5554 B=emulator-5556 PKG=app.blotties.game
 
-echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n second --package "system-images;android-34;google_apis;x86_64" --device pixel_6 >/dev/null
-"$ANDROID_HOME/emulator/emulator" -avd second -port 5556 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 -cores 2 >/dev/null 2>&1 &
+if ! adb devices | grep -q "^$B"; then
+  echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n second --package "system-images;android-34;google_apis;x86_64" --device pixel_6 >/dev/null
+  "$ANDROID_HOME/emulator/emulator" -avd second -port 5556 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 -cores 2 >/dev/null 2>&1 &
+fi
 timeout 300 adb -s $B wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
 for d in $A $B; do
   for s in window_animation_scale transition_animation_scale animator_duration_scale; do adb -s $d shell settings put global $s 0; done
@@ -26,6 +28,7 @@ wait_for() { # device, pattern
     if grep -q "isn&apos;t responding\|isn't responding" <<<"$ui" && ! grep -q "Blotties isn" <<<"$ui"; then tap "$1" 'text="Wait"'; fi
     sleep 1; done
   echo "Crash log:"; crashed "$1" | head -60; echo "In front:"; adb -s "$1" shell dumpsys activity activities | grep -m3 -E "ResumedActivity" || true
+  echo "What opened and closed:"; adb -s "$1" logcat -b events -d | grep -E "wm_(create|set_resumed|pause|destroy|finish|task_to|new_intent)|am_(proc_died|crash|anr)" | grep -E "$PKG|launcher" | tail -20 | cut -c1-200 || true
   echo "FAIL: $1 never showed: $2"; echo "It showed:"; grep -oE 'text="[^"]+"' <<<"$ui" | head -40
   snap $A fail-a; snap $B fail-b; return 1
 }
@@ -43,6 +46,7 @@ done
 front() { adb -s "$1" shell dumpsys activity activities | grep -m1 ResumedActivity || true; }
 # A freshly booted phone puts its home screen back on top while it settles. Let that finish on both before opening the game.
 for d in $A $B; do
+  adb -s $d shell input keyevent KEYCODE_HOME
   for _ in $(seq 1 40); do front $d | grep -qi launcher && break; sleep 2; done
 done
 sleep 20
@@ -98,7 +102,12 @@ echo "PASS: two Android devices joined and started a game, even after the host l
 # ---- Again, with every direct route blocked, as on many mobile networks. Only the relay can work now. ----
 for d in $A $B; do
   adb -s $d shell am force-stop $PKG
-  adb -s $d root >/dev/null; sleep 3; adb -s $d wait-for-device
+  # The phone's debug service restarts here, so the first try can be cut off.
+  for _ in 1 2 3 4 5 6; do
+    adb -s $d root >/dev/null 2>&1 || true; sleep 3; timeout 30 adb -s $d wait-for-device || true
+    [ "$(adb -s $d shell id -u 2>/dev/null | tr -d '\r')" = 0 ] && break
+  done
+  [ "$(adb -s $d shell id -u | tr -d '\r')" = 0 ] || { echo "FAIL: could not block direct routes on $d"; exit 1; }
   for t in iptables ip6tables; do adb -s $d shell "$t -I OUTPUT -p udp ! --dport 53 -j DROP"; done
 done
 open_game
