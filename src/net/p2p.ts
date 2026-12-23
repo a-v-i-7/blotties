@@ -2,7 +2,7 @@ import Peer from 'peerjs';
 import type { DataConnection } from 'peerjs';
 import { Room } from '../shared/engine.ts';
 import type { ClientMsg, Lang, ServerMsg } from '../shared/types.ts';
-import { knock, listen } from './relay.ts';
+import { BROKERS, canReach, knock, listen, onNetworkChange } from './relay.ts';
 import type { Link } from './relay.ts';
 import { PING_MS, SILENCE_MS, makeCode } from './session.ts';
 import type { Handlers, Intent, Profile, Session } from './session.ts';
@@ -44,9 +44,9 @@ function directLink(conn: DataConnection): Link {
 }
 
 type Found = { link: Link; players: number; max: number };
-/** Null means nobody is hosting there. 'blocked' means someone is, but we can't get through. */
-type Answer = Found | 'blocked' | null;
-const isFound = (a: Answer | undefined): a is Found => !!a && a !== 'blocked';
+/** Null means nobody is hosting there. 'blocked' means someone is, but we can't get through. 'norelay' means our own network blocks the relay too. */
+type Answer = Found | 'blocked' | 'norelay' | null;
+const isFound = (a: Answer | undefined): a is Found => !!a && typeof a === 'object';
 const sleep = (ms: number) => new Promise<undefined>((r) => { setTimeout(() => r(undefined), ms); });
 
 /** The host introduces the room as soon as a link opens. */
@@ -83,7 +83,7 @@ async function reach(peer: Peer | null, target: string, o: { direct: number; rel
     for (const p of [direct, relay]) void p.then((a) => { take(a); if (winner || !--left) r(); });
   });
   door.cancel();
-  return winner ?? (early === null ? null : 'blocked');
+  return winner ?? (early === null ? null : door.reached() ? 'blocked' : 'norelay');
 }
 
 async function host(peerId: string, code: string, isPublic: boolean, lang: Lang, profile: Profile, h: Handlers): Promise<Session> {
@@ -129,6 +129,16 @@ async function host(peerId: string, code: string, isPublic: boolean, lang: Lang,
   const rejoinBroker = () => { if (!closed && !peer.destroyed && peer.disconnected) peer.reconnect(); };
   peer.on('disconnected', () => { if (!closed) { clearTimeout(retry); retry = setTimeout(rejoinBroker, 3000); } });
 
+  // After a phone sleeps or changes network, its line to the broker may be dead without showing it. Dial in again.
+  let refreshed = Date.now();
+  const stopWatching = onNetworkChange(() => {
+    if (closed || peer.destroyed || Date.now() - refreshed < 5000) return;
+    refreshed = Date.now();
+    if (!peer.disconnected) peer.disconnect();
+    clearTimeout(retry);
+    retry = setTimeout(rejoinBroker, 300);
+  });
+
   let lastBeat = Date.now();
   const beat = setInterval(() => {
     const now = Date.now();
@@ -147,6 +157,7 @@ async function host(peerId: string, code: string, isPublic: boolean, lang: Lang,
     closed = true;
     clearInterval(beat);
     clearTimeout(retry);
+    stopWatching();
     removeEventListener('pagehide', close);
     room.dispose();
     setTimeout(() => { peer.destroy(); stopRelay(); }, 500);
@@ -223,7 +234,26 @@ export async function connectP2P(intent: Intent, profile: Profile, h: Handlers):
   clearTimeout(slow);
   if (isFound(found)) return guest(peer, found, profile, h);
   peer?.destroy();
-  throw new Error(!found ? `No room found with the code ${intent.code}.` : peer
-    ? "That room exists, but the host isn't answering. Ask them to keep Blotties open on their screen, then try again."
-    : NO_INTERNET);
+  throw new Error(!found ? `No room found with the code ${intent.code}.`
+    : found === 'norelay' ? (peer ? 'This network is blocking Blotties. Turn off any VPN, ad blocker or private DNS, or try another network. Settings has a connection check.' : NO_INTERNET)
+    : "That room exists, but the host isn't answering. Ask them to open Blotties and run the connection check in Settings, then try again.");
+}
+
+export interface Check { matchmaking: boolean; direct: boolean; relays: boolean[] }
+
+/** Tries each part of the connection on its own, so it is clear which one a network blocks. */
+export async function checkConnection(): Promise<Check> {
+  const direct = async () => {
+    const pc = new RTCPeerConnection(OPTIONS.config);
+    try {
+      pc.createDataChannel('check');
+      const seen = new Promise<boolean>((r) => { pc.onicecandidate = (e) => { if (e.candidate?.type === 'srflx') r(true); else if (!e.candidate) r(false); }; });
+      await pc.setLocalDescription(await pc.createOffer());
+      return (await Promise.race([seen, sleep(10000)])) ?? false;
+    } catch { return false; } finally { pc.close(); }
+  };
+  const [matchmaking, open, relays] = await Promise.all([
+    openPeer().then((p) => { p.destroy(); return true; }, () => false), direct(), Promise.all(BROKERS.map((b) => canReach(b))),
+  ]);
+  return { matchmaking, direct: open, relays };
 }

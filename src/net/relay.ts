@@ -17,6 +17,8 @@ const FLUSH_MS = 70;
 const BEAT_MS = 4000;
 const KEEP_FRAMES = 1500;
 const MAX_LINKS = 60;
+/** How often to check that a broker is still there, and how long to wait for its answer. */
+const TIMES = { pingMs: 12000, pongMs: 6000 };
 
 type Bytes = Uint8Array<ArrayBuffer>;
 const enc = new TextEncoder(), dec = new TextDecoder();
@@ -40,6 +42,32 @@ function packet(type: number, ...body: ArrayLike<number>[]): Bytes {
   return join([type], len, b);
 }
 
+/** Calls back when the app returns to the screen or the network changes. Returns a function that stops. */
+export function onNetworkChange(fn: () => void): () => void {
+  const g = globalThis as { document?: Document; navigator?: { connection?: EventTarget } };
+  if (!g.document) return () => {};
+  const shown = () => { if (g.document!.visibilityState === 'visible') fn(); };
+  const link = g.navigator?.connection;
+  g.document.addEventListener('visibilitychange', shown);
+  addEventListener('online', fn);
+  link?.addEventListener?.('change', fn);
+  return () => {
+    g.document!.removeEventListener('visibilitychange', shown);
+    removeEventListener('online', fn);
+    link?.removeEventListener?.('change', fn);
+  };
+}
+
+/** Can this network reach a broker at all? */
+export function canReach(url: string, ms = 12000): Promise<boolean> {
+  return new Promise((resolve) => {
+    const m = new Mqtt(url, [`blotties/v1/check/${randomId()}`]);
+    const done = (ok: boolean) => { clearTimeout(t); m.close(); resolve(ok); };
+    const t = setTimeout(() => done(false), ms);
+    m.onready = () => done(true);
+  });
+}
+
 class Mqtt {
   onmessage: (topic: string, body: Bytes) => void = () => {};
   onready: () => void = () => {};
@@ -50,22 +78,38 @@ class Mqtt {
   private wait = 500;
   private retry: ReturnType<typeof setTimeout> | undefined;
   private ping: ReturnType<typeof setInterval> | undefined;
+  private pong: ReturnType<typeof setTimeout> | undefined;
+  private started = 0;
+  private times: typeof TIMES;
   private url: string;
   private topics: string[];
   private will?: string;
 
-  constructor(url: string, topics: string[], will?: string) {
-    this.url = url; this.topics = topics; this.will = will;
+  constructor(url: string, topics: string[], will?: string, times = TIMES) {
+    this.url = url; this.topics = topics; this.will = will; this.times = times;
     this.connect();
-    globalThis.document?.addEventListener('visibilitychange', this.wake);
+    this.stopWatching = onNetworkChange(this.wake);
   }
+  private stopWatching: () => void;
 
-  /** Coming back from the background: don't sit out a long retry delay. */
-  private wake = () => { if (document.visibilityState === 'visible' && !this.ready && !this.closed) { this.wait = 500; this.connect(); } };
+  /** Back from the background, or on a different network: check the line now, or stop waiting to retry. */
+  private wake = () => {
+    if (this.closed) return;
+    if (this.ready) return this.check(3000);
+    if (Date.now() - this.started > 2500) { this.wait = 500; this.connect(); }
+  };
+
+  /** A phone that slept or changed network can hold a dead connection that still looks open, so make the broker prove it is there. */
+  private check(ms = this.times.pongMs) {
+    this.raw(packet(0xc0));
+    clearTimeout(this.pong);
+    this.pong = setTimeout(() => { if (this.ready && !this.closed) { this.wait = 500; this.connect(); } }, ms);
+  }
 
   private connect() {
     clearTimeout(this.retry);
     this.drop();
+    this.started = Date.now();
     let ws: WebSocket;
     try { ws = new WebSocket(this.url, 'mqtt'); } catch { return this.again(); }
     this.ws = ws;
@@ -77,7 +121,7 @@ class Mqtt {
     };
     ws.onmessage = (e) => { if (ws === this.ws) this.read(new Uint8Array(e.data as ArrayBuffer)); };
     ws.onclose = () => { if (ws === this.ws) { this.drop(); this.again(); } };
-    this.retry = setTimeout(() => { if (!this.ready) { this.drop(); this.again(); } }, 10000);
+    this.retry = setTimeout(() => { if (!this.ready) { this.drop(); this.again(); } }, 15000);
   }
 
   private again() {
@@ -90,12 +134,14 @@ class Mqtt {
   private drop() {
     this.ready = false;
     clearInterval(this.ping);
+    clearTimeout(this.pong);
     const ws = this.ws;
     this.ws = null;
     if (ws) { ws.onclose = null; ws.onerror = null; ws.close(); }
   }
 
   private read(more: Bytes) {
+    clearTimeout(this.pong);
     this.buf = this.buf.length ? join(this.buf, more) : more;
     for (;;) {
       let len = 0, shift = 1, i = 1;
@@ -116,7 +162,8 @@ class Mqtt {
         clearTimeout(this.retry);
         this.ready = true;
         this.wait = 500;
-        this.ping = setInterval(() => this.raw(packet(0xc0)), 20000);
+        clearInterval(this.ping);
+        this.ping = setInterval(() => this.check(), this.times.pingMs);
         this.onready();
       } else if (type >> 4 === 3) {
         const n = (body[0] << 8) | body[1];
@@ -129,7 +176,7 @@ class Mqtt {
   publish(topic: string, body: ArrayLike<number>) { if (this.ready) this.raw(packet(0x30, str(topic), body)); }
   close() {
     this.closed = true;
-    globalThis.document?.removeEventListener('visibilitychange', this.wake);
+    this.stopWatching();
     clearTimeout(this.retry);
     this.raw(packet(0xe0));
     this.drop();
@@ -272,7 +319,7 @@ const HELLO = 0, DATA = 1;
 const ID_BYTES = 8;
 
 /** Waits for players on every broker. Returns a function that stops listening. */
-export function listen(room: string, onLink: (l: Link) => void, brokers = BROKERS): () => void {
+export function listen(room: string, onLink: (l: Link) => void, brokers = BROKERS, times = TIMES): () => void {
   let stopped = false;
   const clients: Mqtt[] = [];
   const links = new Map<string, Promise<RelayLink>>();
@@ -280,7 +327,7 @@ export function listen(room: string, onLink: (l: Link) => void, brokers = BROKER
     const mine = await publicOf(pair);
     if (stopped) return;
     for (const url of brokers) {
-      const mqtt = new Mqtt(url, [`${topic}/host`], `${topic}/gone`);
+      const mqtt = new Mqtt(url, [`${topic}/host`], `${topic}/gone`, times);
       clients.push(mqtt);
       mqtt.onmessage = async (_t, b) => {
         try {
@@ -310,7 +357,8 @@ export function listen(room: string, onLink: (l: Link) => void, brokers = BROKER
 }
 
 /** Knocks on a room through every broker. The first one the host answers on wins. Null means nobody answered. */
-export function knock(room: string, ms: number, brokers = BROKERS): { link: Promise<Link | null>; cancel(): void } {
+export function knock(room: string, ms: number, brokers = BROKERS, times = TIMES): { link: Promise<Link | null>; reached(): boolean; cancel(): void } {
+  let reached = false;
   let settle!: (l: Link | null) => void, over = false;
   const clients: Mqtt[] = [];
   const link = new Promise<Link | null>((r) => { settle = r; });
@@ -331,11 +379,11 @@ export function knock(room: string, ms: number, brokers = BROKERS): { link: Prom
     const says: (() => void)[] = [];
     for (const url of brokers) {
       const id = randomId(), me = unhex(id);
-      const mqtt = new Mqtt(url, [`${topic}/${id}`, `${topic}/gone`]);
+      const mqtt = new Mqtt(url, [`${topic}/${id}`, `${topic}/gone`], undefined, times);
       clients.push(mqtt);
       const say = () => mqtt.publish(`${topic}/host`, join([HELLO], me, mine));
       says.push(say);
-      mqtt.onready = say;
+      mqtt.onready = () => { reached = true; say(); };
       let live: RelayLink | null = null, starting = false;
       const waiting: Bytes[] = [];
       mqtt.onmessage = async (t, b) => {
@@ -364,5 +412,5 @@ export function knock(room: string, ms: number, brokers = BROKERS): { link: Prom
     }
     hello = () => { for (const s of says) s(); };
   });
-  return { link, cancel: () => finish(null) };
+  return { link, reached: () => reached, cancel: () => finish(null) };
 }

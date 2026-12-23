@@ -7,11 +7,14 @@ import type { Link } from '../src/net/relay.ts';
 
 // A tiny MQTT broker that can lose messages, split packets, and record what it saw.
 function broker(loss: () => boolean) {
+  const frozen = new Set<any>();
   const wss = new WebSocketServer({ port: 0, handleProtocols: () => 'mqtt' });
   const subs = new Map<any, string[]>(), seen: Buffer[] = [];
   wss.on('connection', (ws) => {
     subs.set(ws, []);
     ws.on('message', (d: Buffer) => {
+      if (frozen.has(ws)) return;
+      if (d[0] === 0xc0) ws.send(Buffer.from([0xd0, 0]));
       let i = 1; while (d[i] & 128) i++;
       const b = d.subarray(i + 1);
       if (d[0] === 0x10) ws.send(Buffer.from([0x20, 2, 0, 0]));
@@ -23,13 +26,14 @@ function broker(loss: () => boolean) {
         seen.push(d);
         const topic = b.subarray(2, 2 + b.readUInt16BE(0)).toString();
         if (loss()) return;
-        for (const [to, list] of subs) if (list.includes(topic)) { const cut = Math.floor(d.length / 2); to.send(d.subarray(0, cut)); to.send(d.subarray(cut)); }
+        for (const [to, list] of subs) if (list.includes(topic) && !frozen.has(to)) { const cut = Math.floor(d.length / 2); to.send(d.subarray(0, cut)); to.send(d.subarray(cut)); }
       }
     });
     ws.on('close', () => subs.delete(ws));
   });
   after(() => { for (const c of wss.clients) c.terminate(); wss.close(); });
-  return { url: () => `ws://localhost:${(wss.address() as AddressInfo).port}`, seen, kick: () => { for (const c of wss.clients) c.terminate(); } };
+  return { url: () => `ws://localhost:${(wss.address() as AddressInfo).port}`, seen, /** Like a phone changing networks: the connections look open to both ends, but nothing gets through. */
+    freeze: () => { for (const c of wss.clients) frozen.add(c); }, count: () => wss.clients.size, kick: () => { for (const c of wss.clients) c.terminate(); } };
 }
 const until = async (ok: () => boolean, what: string) => { for (let i = 0; i < 400; i++) { if (ok()) return; await new Promise((r) => setTimeout(r, 25)); } throw new Error(`timed out: ${what}`); };
 
@@ -60,4 +64,19 @@ test('relay delivers everything in order, encrypted, despite losses and dropped 
 test('knocking on an empty room gives up, and junk is ignored', async () => {
   const b = broker(() => false);
   assert.equal(await knock('nobody', 700, [b.url()]).link, null);
+});
+
+test('a host whose connection silently died can still be joined, and players already in stay in', async () => {
+  const b = broker(() => false);
+  const quick = { pingMs: 300, pongMs: 300 };
+  const links: Link[] = [], hostGot: any[] = [];
+  const stop = listen('sleepy', (l) => { links.push(l); l.ondata = (m) => hostGot.push(m); }, [b.url()], quick);
+  const first = await knock('sleepy', 5000, [b.url()], quick).link;
+  assert.ok(first, 'first player joins');
+  b.freeze();
+  const late = await knock('sleepy', 6000, [b.url()], quick).link;
+  assert.ok(late, 'the next player can join after the host connection died');
+  first.send({ still: 'here' });
+  await until(() => hostGot.some((m) => m.still === 'here'), 'the first player carries on');
+  first.close(); late.close(); stop();
 });

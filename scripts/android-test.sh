@@ -43,6 +43,7 @@ for d in $A $B; do
   for _ in $(seq 1 40); do front $d | grep -qi launcher && break; sleep 2; done
 done
 sleep 20
+open_game() {
 for d in $A $B; do
   steady=0
   for _ in $(seq 1 24); do
@@ -56,6 +57,8 @@ for d in $A $B; do
   done
   [ $steady -ge 4 ] || { echo "FAIL: the game never stayed open on $d"; exit 1; }
 done
+}
+open_game
 wait_for $A 'text="Create a private room"'; snap $A home
 tap $A 'text="Create a private room"'
 wait_for $A 'text="Waiting for a second player"'; snap $A lobby
@@ -88,3 +91,38 @@ wait_for $A 'text="Start game"'; tap $A 'text="Start game"'
 wait_for $A 'Pick a word to draw'; snap $A choose
 wait_for $B 'is choosing a word'; snap $B wait
 echo "PASS: two Android devices joined and started a game, even after the host left the app for 20 seconds"
+
+# ---- Again, with every direct route blocked, as on many mobile networks. Only the relay can work now. ----
+for d in $A $B; do
+  adb -s $d shell am force-stop $PKG
+  adb -s $d root >/dev/null; sleep 3; adb -s $d wait-for-device
+  for t in iptables ip6tables; do adb -s $d shell "$t -I OUTPUT -p udp ! --dport 53 -j DROP"; done
+done
+open_game
+wait_for $B 'text="Settings"'; tap $B 'text="Settings"'
+wait_for $B 'text="Check my connection"'; tap $B 'text="Check my connection"'
+wait_for $B 'Backup relay 2'; snap $B check
+echo "Connection check with direct routes blocked:"; grep -oE 'text="(Finding rooms|Direct connections|Backup relay|working|blocked|You can|This network)[^"]*"' <<<"$ui" || true
+adb -s $B shell input keyevent KEYCODE_BACK
+
+wait_for $A 'text="Create a private room"'; tap $A 'text="Create a private room"'
+wait_for $A 'text="Waiting for a second player"'
+code=$(grep -oE 'text="[A-HJ-NP-Z2-9]{6}"' <<<"$ui" | head -1 | cut -d'"' -f2)
+echo "Relay room $code"
+# The host leaves to share the code and moves from Wi-Fi to mobile data, so its old connections die.
+sleep 5
+adb -s $A shell input keyevent KEYCODE_HOME; sleep 5
+adb -s $A shell svc wifi disable; sleep 15
+adb -s $A shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 8
+echo "Host network now: $(adb -s $A shell ip route get 1.1.1.1 | head -1)"
+
+wait_for $B 'resource-id="code"'; tap $B 'resource-id="code"'; sleep 1
+adb -s $B shell input text "$code"; sleep 1
+wait_for $B 'text="Join"'; tap $B 'text="Join"'
+wait_for $B 'text="Waiting for [^"]* to start'; snap $B relay-joined
+wait_for $B 'text="Settings"'; tap $B 'text="Settings"'
+wait_for $B 'text="Connected to the host through the encrypted relay'
+adb -s $B shell input keyevent KEYCODE_BACK
+wait_for $A 'text="Start game"'; tap $A 'text="Start game"'
+wait_for $A 'Pick a word to draw'; wait_for $B 'is choosing a word'; snap $B relay-game
+echo "PASS: with direct routes blocked, the second phone joined through the relay after the host changed network"

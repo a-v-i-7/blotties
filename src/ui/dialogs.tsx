@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useGame } from './game.ts';
 import { ACTIONS, DEFAULT_KEYS } from './prefs.ts';
 import type { Action } from './prefs.ts';
+import type { Check } from '../net/p2p.ts';
 import { Icon } from './icons.tsx';
 import { play } from './sound.ts';
 
@@ -39,6 +40,21 @@ const ROUTES = {
   server: 'Connected to your game server.', offline: 'Playing offline.',
 };
 
+function ConnectionCheck() {
+  const [r, setR] = useState<Check | 'busy' | null>(null);
+  const run = async () => { setR('busy'); setR(await (await import('../net/p2p.ts')).checkConnection()); };
+  const line = (ok: boolean, what: string) => <li className={ok ? 'yes' : 'no'}>{what}: <b>{ok ? 'working' : 'blocked'}</b></li>;
+  return (
+    <div className="check">
+      <button className="btn small" type="button" disabled={r === 'busy'} onClick={() => void run()}>{r === 'busy' ? 'Checking' : 'Check my connection'}</button>
+      {r && r !== 'busy' && <div role="status">
+        <ul>{line(r.matchmaking, 'Finding rooms')}{line(r.direct, 'Direct connections')}{r.relays.map((ok, i) => <Fragment key={i}>{line(ok, `Backup relay ${i + 1}`)}</Fragment>)}</ul>
+        <p>{!r.matchmaking ? "Rooms can't be opened or found on this network." : r.relays.some(Boolean) ? 'You can host and join from here.' : r.direct ? 'You can only play with people whose networks allow direct connections.' : 'This network is blocking Blotties. Try another one, or turn off any VPN or ad blocker.'}</p>
+      </div>}
+    </div>
+  );
+}
+
 export function SettingsDialog({ close }: { close: () => void }) {
   const g = useGame();
   const { prefs } = g;
@@ -68,6 +84,7 @@ export function SettingsDialog({ close }: { close: () => void }) {
   return (
     <Dialog title="Settings" close={close}>
       {g.route && <p>{ROUTES[g.route]}</p>}
+      <ConnectionCheck />
       <label className="field">Sound volume
         <input id="volume" type="range" min="0" max="1" step="0.05" value={prefs.volume} onChange={(e) => g.setPrefs({ volume: Number(e.target.value) })} onPointerUp={() => play('correct')} />
       </label>
