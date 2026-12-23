@@ -17,6 +17,7 @@ export function watchViewport() {
 
 /** Returns what happened, so the button can say so. */
 export async function shareCode(code: string): Promise<'shared' | 'copied' | 'failed'> {
+  if (!/^[A-Z2-9]{6}$/.test(code)) return 'failed'; // the code comes from whoever runs the room
   if (isNative) {
     try {
       const { Share } = await import('@capacitor/share');

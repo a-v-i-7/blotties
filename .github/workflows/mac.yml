@@ -8,7 +8,7 @@ on:
     inputs:
       tag: { required: true, type: string }
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   mac:
@@ -17,7 +17,7 @@ jobs:
     env: { TAG: '${{ inputs.tag }}', BROWSER: chrome }
     steps:
       - uses: actions/checkout@v7
-        with: { ref: 'refs/tags/${{ inputs.tag }}' }
+        with: { ref: 'refs/tags/${{ inputs.tag }}', persist-credentials: false }
       - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm }
       - run: npm ci
@@ -29,5 +29,17 @@ jobs:
       - name: On failure, check if two plain browsers can connect here at all
         if: failure()
         run: node scripts/playtest.mjs p2p match
-      - run: gh release upload "$TAG" release/Blotties-*.dmg --clobber --repo "$GITHUB_REPOSITORY"
-        env: { GH_TOKEN: '${{ github.token }}' }
+      - uses: actions/upload-artifact@v7
+        with: { name: mac-app, path: release/Blotties-*.dmg }
+
+  # Only this small job, which runs none of the project's code, may change the release.
+  add:
+    needs: mac
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { name: mac-app, path: files }
+      - run: gh release upload "$TAG" files/*.dmg --clobber --repo "$GITHUB_REPOSITORY"
+        env: { GH_TOKEN: '${{ github.token }}', TAG: '${{ inputs.tag }}' }

@@ -32,7 +32,8 @@ function broker(loss: () => boolean) {
     ws.on('close', () => subs.delete(ws));
   });
   after(() => { for (const c of wss.clients) c.terminate(); wss.close(); });
-  return { url: () => `ws://localhost:${(wss.address() as AddressInfo).port}`, seen, /** Like a phone changing networks: the connections look open to both ends, but nothing gets through. */
+  const replay = (d: Buffer) => { let i = 1; while (d[i] & 128) i++; const b = d.subarray(i + 1), topic = b.subarray(2, 2 + b.readUInt16BE(0)).toString(); for (const [to, list] of subs) if (list.includes(topic)) to.send(d); };
+  return { replay, url: () => `ws://localhost:${(wss.address() as AddressInfo).port}`, seen, /** Like a phone changing networks: the connections look open to both ends, but nothing gets through. */
     freeze: () => { for (const c of wss.clients) frozen.add(c); }, count: () => wss.clients.size, kick: () => { for (const c of wss.clients) c.terminate(); } };
 }
 const until = async (ok: () => boolean, what: string) => { for (let i = 0; i < 400; i++) { if (ok()) return; await new Promise((r) => setTimeout(r, 25)); } throw new Error(`timed out: ${what}`); };
@@ -79,4 +80,35 @@ test('a host whose connection silently died can still be joined, and players alr
   first.send({ still: 'here' });
   await until(() => hostGot.some((m) => m.still === 'here'), 'the first player carries on');
   first.close(); late.close(); stop();
+});
+
+test('replayed messages cannot break a link, and a crowd of fake players cannot keep real ones out', async () => {
+  let n = 0, losing = true;
+  const b = broker(() => losing && ++n % 9 === 0);
+  const got: any[] = [];
+  let first: Link | null = null, closed = false;
+  const stop = listen('target', (l) => { first ??= l; if (l === first) { l.ondata = (m) => got.push(m); l.onclose = () => { closed = true; }; } }, [b.url()]);
+  const guest = await knock('target', 8000, [b.url()]).link;
+  assert.ok(guest);
+  const heard: any[] = [];
+  guest.ondata = (m) => heard.push(m);
+  // Lots of traffic with losses, so there are resend requests to record. Then go past what the host remembers.
+  for (let i = 0; i < 25; i++) { guest.send({ i }); first!.send({ i }); await new Promise((r) => setTimeout(r, 80)); }
+  await until(() => heard.length === 25 && got.length === 25, 'warm up');
+  const recorded = [...b.seen];
+  losing = false;
+  for (let i = 0; i < 1600; i++) first!.send({ pad: 'x'.repeat(12001), i: 100 + i });
+  await until(() => heard.length > 1500, 'long game');
+  for (const d of recorded) b.replay(d);
+  await new Promise((r) => setTimeout(r, 600));
+  assert.ok(!closed && guest.open, 'still connected after every old message was replayed');
+  const count = got.length;
+  guest.send({ after: true });
+  await until(() => got.length === count + 1 && got.at(-1).after, 'still working, and nothing was delivered twice');
+  const crowd = Array.from({ length: 75 }, () => knock('target', 6000, [b.url()]));
+  await Promise.all(crowd.map((c) => c.link));
+  const real = await knock('target', 8000, [b.url()]).link;
+  assert.ok(real, 'a real player still gets in');
+  assert.ok(!closed, 'the player already in is not pushed out');
+  real.close(); guest.close(); stop();
 });

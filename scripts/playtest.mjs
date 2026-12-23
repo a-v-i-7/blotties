@@ -35,9 +35,10 @@ const pixels = (p) => p.evaluate(() => {
   for (let i = 0; i < d.length; i += 4) { const v = (d[i] << 16) | (d[i + 1] << 8) | d[i + 2]; h = (h * 31 + v) | 0; if (v !== 0xffffff) ink++; }
   return { h, ink };
 });
-async function same(ps, label) {
+/** Waits until every screen shows the same picture, and that it is no longer the old one. */
+async function same(ps, label, old) {
   let r;
-  for (let i = 0; i < 40; i++) { r = await Promise.all(ps.map(pixels)); if (new Set(r.map((x) => x.h)).size === 1) return r[0]; await ps[0].waitForTimeout(100); }
+  for (let i = 0; i < 40; i++) { r = await Promise.all(ps.map(pixels)); if (new Set(r.map((x) => x.h)).size === 1 && r[0].h !== old) return r[0]; await ps[0].waitForTimeout(100); }
   assert.fail(`${label}: drawings differ ${JSON.stringify(r)}`);
 }
 async function doodle(p) {
@@ -97,9 +98,9 @@ try {
   await cal.getByLabel('Room code').fill(code); await cal.getByRole('button', { name: 'Join' }).click();
   await cal.locator('canvas').waitFor({ timeout: 25000 });
   await same([ann, cal], 'late joiner'); log('late joiner sees the drawing');
-  await ann.keyboard.press('z'); const undone = await same(all, 'undo'); assert.ok(undone.ink < pic.ink / 2, 'undo removed the fill');
-  await ann.keyboard.press('x'); assert.equal((await same(all, 'clear')).ink, 0);
-  await ann.keyboard.press('Control+z'); assert.equal((await same(all, 'undo clear')).h, undone.h); log('undo and clear agree everywhere');
+  await ann.keyboard.press('z'); const undone = await same(all, 'undo', pic.h); assert.ok(undone.ink < pic.ink / 2, 'undo removed the fill');
+  await ann.keyboard.press('x'); const blank = await same(all, 'clear', undone.h); assert.equal(blank.ink, 0);
+  await ann.keyboard.press('Control+z'); assert.equal((await same(all, 'undo clear', blank.h)).h, undone.h); log('undo and clear agree everywhere');
   await cal.getByRole('button', { name: /^Like/ }).tap(); await ann.getByText('Cal likes the drawing').waitFor();
   const guess = async (p, t) => { await p.locator('#chat').fill(t); await p.locator('.send').click(); };
   await guess(bob, 'is it a lemon'); await guess(cal, w.slice(0, -1) + (w.endsWith('q') ? 'x' : 'q'));

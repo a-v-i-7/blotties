@@ -15,11 +15,13 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 public class NearbyPlugin extends Plugin {
 
     private WifiManager.MulticastLock lock;
+    private boolean wanted = false;
 
     @PluginMethod
     public void listen(PluginCall call) {
         try {
-            set(Boolean.TRUE.equals(call.getBoolean("on", false)));
+            wanted = Boolean.TRUE.equals(call.getBoolean("on", false));
+            set(wanted);
             call.resolve();
         } catch (RuntimeException e) {
             call.reject("Multicast is not available", e);
@@ -36,6 +38,16 @@ public class NearbyPlugin extends Plugin {
         }
         if (on) lock.acquire();
         else if (lock.isHeld()) lock.release();
+    }
+
+    @Override
+    protected void handleOnPause() {
+        set(false);
+    }
+
+    @Override
+    protected void handleOnResume() {
+        if (wanted) set(true);
     }
 
     @Override

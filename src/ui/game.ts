@@ -6,6 +6,7 @@ import type { Prefs } from './prefs.ts';
 import { play, setVolume } from './sound.ts';
 import { renderToImage } from './paint.ts';
 import { openSolo } from '../shared/bots.ts';
+import { MAX_FILLS, MAX_OPS, MAX_POINTS, MAX_UNDOS } from '../shared/clean.ts';
 
 export interface GalleryItem { key: number; word: string; by: string; img: string; ops: DrawOp[] }
 export type ChatLine = ChatMsg & { key: number };
@@ -32,6 +33,9 @@ class Game {
   private intent: Intent | null = null;
   private attempt = 0;
   private seq = 0;
+  private points = 0;
+  private fills = 0;
+  private undos = 0;
   private version = 0;
   private listeners = new Set<() => void>();
 
@@ -112,11 +116,13 @@ class Game {
     this.deadline = null;
     this.chat = [];
     this.gallery = [];
-    this.ops = [];
+    this.clearOps();
     this.hosting = false;
     this.route = null;
     this.muted = new Set();
   }
+
+  private clearOps() { this.ops = []; this.points = this.fills = this.undos = 0; }
 
   send(m: ClientMsg) { this.session?.send(m); }
 
@@ -133,24 +139,29 @@ class Game {
   nextOpId() { return ++this.seq; }
 
   /** Draws immediately on this screen. Sending is batched by the board. */
-  localOp(op: DrawOp) { this.addOp(op); this.board?.op(op); }
+  localOp(op: DrawOp) { if (this.addOp(op)) this.board?.op(op); }
 
   undo() {
-    if (!this.ops.length) return;
+    if (!this.ops.length || ++this.undos > MAX_UNDOS) return;
     this.popOps();
     this.board?.redraw(this.ops);
     this.send({ t: 'undo' });
   }
 
-  private addOp(op: DrawOp) {
+  /** Keeps to the same limits as the room, so every screen shows the same drawing. */
+  private addOp(op: DrawOp): boolean {
+    const n = op.t === 's' ? op.p.length : 2;
+    if (this.points + n > MAX_POINTS || this.ops.length >= MAX_OPS || (op.t === 'f' && ++this.fills > MAX_FILLS)) return false;
+    this.points += n;
     const last = this.ops[this.ops.length - 1];
     if (op.t === 's' && last?.t === 's' && last.id === op.id && last.w === op.w && last.p.length < 2000) last.p.push(...op.p);
     else this.ops.push(op.t === 's' ? { ...op, p: [...op.p] } : op);
+    return true;
   }
 
   private popOps() {
     const id = this.ops[this.ops.length - 1]?.id;
-    while (this.ops.length && this.ops[this.ops.length - 1].id === id) this.ops.pop();
+    while (this.ops.length && this.ops[this.ops.length - 1].id === id) { const o = this.ops.pop()!; this.points -= o.t === 's' ? o.p.length : 2; }
   }
 
   // ---- messages from the room ----
@@ -164,10 +175,10 @@ class Game {
         this.chat = [...this.chat.slice(-MAX_CHAT), { ...m.m, key: ++this.seq }];
         return this.changed();
       case 'ops':
-        for (const op of m.ops) { this.addOp(op); this.board?.op(op); }
+        for (const op of m.ops) if (this.addOp(op)) this.board?.op(op);
         return;
       case 'undo': this.popOps(); this.board?.redraw(this.ops); return;
-      case 'wipe': this.ops = []; this.board?.redraw([]); return;
+      case 'wipe': this.clearOps(); this.board?.redraw([]); return;
     }
   }
 

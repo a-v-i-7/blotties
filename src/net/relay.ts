@@ -17,6 +17,11 @@ const FLUSH_MS = 70;
 const BEAT_MS = 4000;
 const KEEP_FRAMES = 1500;
 const MAX_LINKS = 60;
+/** Limits on what the other side can make us hold. */
+const MAX_EARLY = 256;
+const MAX_FRAME = 1 << 20;
+const FRAME_CHARS = 24000;
+const KEY_CHARS = 130;
 /** How often to check that a broker is still there, and how long to wait for its answer. */
 const TIMES = { pingMs: 12000, pongMs: 6000 };
 
@@ -152,6 +157,7 @@ class Mqtt {
         shift *= 128;
         if (!(this.buf[i] & 128)) { i++; break; }
       }
+      if (len > MAX_FRAME) return this.connect();
       if (this.buf.length < i + len) return;
       const type = this.buf[0], body = this.buf.slice(i, i + len);
       this.buf = this.buf.slice(i + len);
@@ -185,7 +191,7 @@ class Mqtt {
 
 // ---- keys ----
 
-/** Slow on purpose: it stops anyone listening on a broker from working backwards to room codes. */
+/** Slow on purpose, so anyone watching a broker needs a lot of computing to work backwards to a room code. */
 async function secretsFor(room: string) {
   const base = await crypto.subtle.importKey('raw', enc.encode(room), 'PBKDF2', false, ['deriveBits']);
   const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('blotties-relay-v1'), iterations: 150000 }, base, 384));
@@ -201,7 +207,7 @@ async function sharedKey(mine: CryptoKeyPair, theirs: string, salt: Bytes) {
 
 // ---- one player's encrypted, ordered, gap-free link ----
 
-type Frame = { s: number; m: object[] } | { need: number } | { last: number } | { bye: 1 };
+type Frame = { s: number; m: object[] } | { need: number; n?: number } | { last: number } | { bye: 1 };
 
 class RelayLink implements Link {
   readonly route = 'relay';
@@ -220,6 +226,11 @@ class RelayLink implements Link {
   private next = 0;
   private early = new Map<number, object[]>();
   private known = 0;
+  private asks = 0;
+  private heardAsk = 0;
+  private lastResend = 0;
+  /** True once something arrived that only the holder of the agreed key could have sent. */
+  proven = false;
   private asking: ReturnType<typeof setTimeout> | undefined;
   private tail: ReturnType<typeof setTimeout> | undefined;
   private writing: Promise<void> = Promise.resolve();
@@ -242,11 +253,24 @@ class RelayLink implements Link {
     clearTimeout(this.timer);
     this.timer = undefined;
     if (!this.queue.length) return;
-    const m = this.queue, s = this.seq++;
+    // A late joiner gets the whole drawing at once. Brokers refuse very large messages, so split it.
+    let m: object[] = [], size = 0;
+    const out = () => {
+      if (!m.length) return;
+      const s = this.seq++;
+      this.sent.set(s, m);
+      this.sent.delete(s - KEEP_FRAMES);
+      this.write({ s, m });
+      m = []; size = 0;
+    };
+    for (const one of this.queue) {
+      const n = JSON.stringify(one).length;
+      if (size + n > FRAME_CHARS) out();
+      m.push(one);
+      size += n;
+    }
     this.queue = [];
-    this.sent.set(s, m);
-    this.sent.delete(s - KEEP_FRAMES);
-    this.write({ s, m });
+    out();
     // Once things go quiet, say what was last so a lost final message is noticed quickly.
     clearTimeout(this.tail);
     this.tail = setTimeout(() => this.write({ last: this.seq }), 500);
@@ -262,21 +286,27 @@ class RelayLink implements Link {
 
   receive(b: Bytes) {
     this.reading = this.reading.then(async () => {
-      if (!this.open || b.length < 29) return;
+      if (!this.open || b.length < 29 || b.length > MAX_FRAME) return;
       let f: Frame;
       try {
         f = JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12), additionalData: new Uint8Array([1 - this.side]) }, this.key, b.slice(12))));
       } catch { return; } // not from the person we agreed a key with
+      this.proven = true;
       clearTimeout(this.doubt);
       if ('bye' in f) return this.end();
       if ('need' in f) {
-        if (f.need < this.seq && !this.sent.has(f.need)) return this.close();
+        // Requests are numbered, so a broker can't replay an old one to break the link.
+        if (f.n !== undefined) { if (!(f.n > this.heardAsk)) return; this.heardAsk = f.n; }
+        if (!Number.isInteger(f.need) || f.need < 0 || Date.now() - this.lastResend < 250) return;
+        if (f.need < this.seq && !this.sent.has(f.need)) return f.n === undefined ? undefined : this.close();
+        this.lastResend = Date.now();
         for (let s = f.need; s < Math.min(this.seq, f.need + 200); s++) this.write({ s, m: this.sent.get(s)! });
         return;
       }
       if ('last' in f) { this.known = Math.max(this.known, f.last); return this.ask(); }
-      if (f.s < this.next) return;
-      this.early.set(f.s, f.m);
+      if (!Number.isInteger(f.s) || !Array.isArray(f.m) || f.s < this.next) return;
+      // Anything too far ahead is asked for again when its turn comes.
+      if (f.s < this.next + MAX_EARLY) this.early.set(f.s, f.m);
       this.known = Math.max(this.known, f.s + 1);
       for (let m; (m = this.early.get(this.next)); this.next++) {
         this.early.delete(this.next);
@@ -289,7 +319,7 @@ class RelayLink implements Link {
   /** Keeps asking for the first missing frame until there is no gap left. */
   private ask() {
     if (this.asking || !this.open || this.next >= this.known) return;
-    this.write({ need: this.next });
+    this.write({ need: this.next, n: ++this.asks });
     this.asking = setTimeout(() => { this.asking = undefined; this.ask(); }, 600);
   }
 
@@ -323,6 +353,7 @@ export function listen(room: string, onLink: (l: Link) => void, brokers = BROKER
   let stopped = false;
   const clients: Mqtt[] = [];
   const links = new Map<string, Promise<RelayLink>>();
+  const live = new Map<string, RelayLink>();
   void Promise.all([secretsFor(room), newPair()]).then(async ([{ topic, salt }, pair]) => {
     const mine = await publicOf(pair);
     if (stopped) return;
@@ -333,11 +364,16 @@ export function listen(room: string, onLink: (l: Link) => void, brokers = BROKER
         try {
           const id = hex(b.subarray(1, 1 + ID_BYTES)), rest = b.slice(1 + ID_BYTES);
           if (b[0] === DATA) return void (await links.get(id))?.receive(rest);
-          if (b[0] !== HELLO) return;
+          if (b[0] !== HELLO || rest.length !== KEY_CHARS) return;
           let made = links.get(id);
           const fresh = !made;
           if (!made) {
-            if (links.size >= MAX_LINKS) return;
+            if (links.size >= MAX_LINKS) {
+              // Real players prove themselves within seconds, so make room by dropping whoever has not.
+              const idle = [...live.values()].find((l) => !l.proven);
+              if (!idle) return;
+              idle.close();
+            }
             made = sharedKey(pair, dec.decode(rest), salt).then((key) => new RelayLink(id, key, 0, (out) => mqtt.publish(`${topic}/${id}`, join([DATA], out))));
             links.set(id, made);
             made.catch(() => links.delete(id));
@@ -345,9 +381,11 @@ export function listen(room: string, onLink: (l: Link) => void, brokers = BROKER
           const link = await made;
           mqtt.publish(`${topic}/${id}`, join([HELLO], enc.encode(mine)));
           if (fresh) {
+            live.set(id, link);
+            link.onclose = () => { links.delete(id); live.delete(id); };
             onLink(link);
             const done = link.onclose;
-            link.onclose = () => { links.delete(id); done?.(); };
+            link.onclose = () => { links.delete(id); live.delete(id); done?.(); };
           }
         } catch { /* junk from a stranger */ }
       };
@@ -389,7 +427,7 @@ export function knock(room: string, ms: number, brokers = BROKERS, times = TIMES
       mqtt.onmessage = async (t, b) => {
         if (t.endsWith('/gone')) return live?.suspect();
         const rest = b.slice(1);
-        if (b[0] === DATA) { if (live) live.receive(rest); else waiting.push(rest); return; }
+        if (b[0] === DATA) { if (live) live.receive(rest); else if (waiting.length < 64) waiting.push(rest); return; }
         if (b[0] !== HELLO || starting || over) return;
         starting = true;
         try {

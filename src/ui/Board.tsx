@@ -3,7 +3,7 @@ import type { PointerEvent as PE } from 'react';
 import { BOARD_H, BOARD_W, MAX_BRUSH, MIN_BRUSH, PALETTE } from '../shared/types.ts';
 import type { DrawOp } from '../shared/types.ts';
 import { game, useGame } from './game.ts';
-import { Painter } from './paint.ts';
+import { Easel } from './paint.ts';
 import { Icon } from './icons.tsx';
 import { ACTIONS } from './prefs.ts';
 import type { Action } from './prefs.ts';
@@ -21,10 +21,9 @@ export function Canvas({ pen, active }: { pen: Pen; active: boolean }) {
   const cur = useRef<{ pointer: number; id: number; c: number; w: number; x: number; y: number } | null>(null);
 
   useEffect(() => {
-    const p = new Painter(ref.current!);
-    p.redraw(game.ops);
-    game.board = { op: (o) => p.apply(o), redraw: (o) => p.redraw(o) };
-    return () => { game.board = null; };
+    const easel = new Easel(ref.current!, () => game.ops);
+    game.board = { op: (o) => easel.op(o), redraw: () => easel.redraw() };
+    return () => { game.board = null; easel.stop(); };
   }, []);
 
   const flush = useCallback(() => {

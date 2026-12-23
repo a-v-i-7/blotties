@@ -1,6 +1,5 @@
-import {
-  AVATAR_LIMITS, BOARD_H, BOARD_W, DEFAULT_SETTINGS, LIMITS, MAX_BRUSH, MIN_BRUSH, MIN_CUSTOM_ONLY, PALETTE,
-} from './types.ts';
+import { MAX_FILLS, MAX_OPS, MAX_POINTS, MAX_UNDOS, clampInt, cleanAvatar, cleanOp } from './clean.ts';
+import { DEFAULT_SETTINGS, LIMITS, MIN_CUSTOM_ONLY } from './types.ts';
 import type { Avatar, ChatMsg, ClientMsg, DrawOp, Lang, Phase, ServerMsg, Settings, StateView } from './types.ts';
 import { cleanName, isClose, isCorrect, isLetter, maskWord, parseCustomWords } from './text.ts';
 import { WORDS } from './words/index.ts';
@@ -35,40 +34,13 @@ export interface RoomOptions {
 
 interface Player {
   id: string; clientId: string; name: string; avatar: Avatar;
-  score: number; gained: number; guessed: boolean; vote: 0 | 1 | -1; chatTimes: number[]; joinedAt: number;
+  score: number; gained: number; guessed: boolean; vote: 0 | 1 | -1; chatTimes: number[]; joinedAt: number; votedAt: number;
 }
 
 export const TIMING = { choose: 15000, reveal: 6000, gameover: 14000, publicStart: 5000 };
-const MAX_POINTS = 150000;
-const MAX_OPS = 40000;
+const MAX_AWAY = 100;
+const VOTE_MS = 1500;
 const OPS_CHUNK = 6000;
-
-const clampInt = (v: unknown, lo: number, hi: number, dflt: number) => {
-  const n = Math.round(Number(v));
-  return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : dflt;
-};
-
-function cleanAvatar(a: Partial<Avatar> | undefined): Avatar {
-  const g = (k: keyof Avatar) => clampInt(a?.[k], 0, AVATAR_LIMITS[k] - 1, 0);
-  return { shape: g('shape'), color: g('color'), eyes: g('eyes'), mouth: g('mouth'), extra: g('extra') };
-}
-
-function cleanOp(o: any): DrawOp | null {
-  if (!o || !Number.isInteger(o.id)) return null;
-  if (o.t === 'c') return { t: 'c', id: o.id };
-  if (!Number.isInteger(o.c) || o.c < 0 || o.c >= PALETTE.length) return null;
-  if (o.t === 'f') {
-    if (!Number.isFinite(o.x) || !Number.isFinite(o.y)) return null;
-    return { t: 'f', id: o.id, c: o.c, x: clampInt(o.x, 0, BOARD_W - 1, 0), y: clampInt(o.y, 0, BOARD_H - 1, 0) };
-  }
-  if (o.t === 's') {
-    if (!Array.isArray(o.p) || o.p.length < 2 || o.p.length > 800 || o.p.length % 2) return null;
-    if (!o.p.every((n: unknown) => typeof n === 'number' && Number.isFinite(n))) return null;
-    const p = o.p.map((n: number) => Math.round(Math.min(1200, Math.max(-400, n)) * 10) / 10);
-    return { t: 's', id: o.id, c: o.c, w: clampInt(o.w, MIN_BRUSH, MAX_BRUSH, 8), p };
-  }
-  return null;
-}
 
 /** Above 1, so drawing well beats the average guesser. Below 2, so guessing always helps the guesser more than the artist. */
 const ARTIST_SHARE = 1.25;
@@ -103,6 +75,8 @@ export class Room {
   private choices: string[] = [];
   private ops: DrawOp[] = [];
   private pointCount = 0;
+  private fills = 0;
+  private undos = 0;
   private endReason: StateView['endReason'] = null;
   private timer: unknown = null;
   private hintTimers: unknown[] = [];
@@ -134,15 +108,16 @@ export class Room {
   dispose() { this.stopTimers(); this.players = []; }
 
   join(id: string, hello: { name: string; avatar: Avatar; clientId: string }): string | null {
-    if (this.find(id)) return null;
-    if (this.banned.has(String(hello.clientId))) return 'You were banned from this room.';
+    if (this.find(id)) return 'You are already in this room.';
+    const clientId = String(hello.clientId).slice(0, 64);
+    if (this.banned.has(clientId)) return 'You were banned from this room.';
     if (this.full) return 'That room is full.';
     let name = cleanName(hello.name) || `Blot ${100 + Math.floor(this.random() * 900)}`;
     const taken = new Set(this.players.map((p) => p.name));
     for (let n = 2, base = name.slice(0, 17); taken.has(name); n++) name = `${base} ${n}`;
     const player: Player = {
-      id, clientId: String(hello.clientId).slice(0, 64), name, avatar: cleanAvatar(hello.avatar),
-      score: 0, gained: 0, guessed: false, vote: 0, chatTimes: [], joinedAt: this.clock.now(),
+      id, clientId, name, avatar: cleanAvatar(hello.avatar),
+      score: 0, gained: 0, guessed: false, vote: 0, chatTimes: [], joinedAt: this.clock.now(), votedAt: -Infinity,
     };
     const saved = this.away.get(player.clientId);
     if (saved) { this.away.delete(player.clientId); this.restore(player, saved); }
@@ -185,7 +160,10 @@ export class Room {
       };
       // Someone whose connection died may be back already, before we noticed the old one was gone.
       const back = this.players.find((p) => p.clientId === gone.clientId && p.joinedAt > lastSeen);
-      if (back) this.restore(back, saved); else this.away.set(gone.clientId, saved);
+      if (back) this.restore(back, saved); else {
+        this.away.set(gone.clientId, saved);
+        if (this.away.size > MAX_AWAY) this.away.delete(this.away.keys().next().value!);
+      }
     }
     this.chatAll({ kind: 'warn', text: `${gone.name} ${note}` });
     if (this.phase === 'lobby') {
@@ -209,7 +187,7 @@ export class Room {
       case 'ops': return this.onOps(p, m.ops);
       case 'undo': return this.onUndo(p);
       case 'pick':
-        if (this.phase === 'choosing' && id === this.drawerId && this.choices[m.i]) this.beginDrawing(this.choices[m.i]);
+        if (this.phase === 'choosing' && id === this.drawerId && Number.isInteger(m.i) && m.i >= 0 && m.i < this.choices.length) this.beginDrawing(this.choices[m.i]);
         return;
       case 'settings':
         if (!this.isOwner(id) || this.phase !== 'lobby' || this.isPublic) return;
@@ -221,8 +199,9 @@ export class Room {
         if (this.players.length < 2) return this.chatTo(id, { kind: 'warn', text: 'You need at least 2 players to start' });
         return this.startGame();
       case 'rate':
-        if (this.phase !== 'drawing' || id === this.drawerId || (m.v !== 1 && m.v !== -1) || p.vote === m.v) return;
+        if (this.phase !== 'drawing' || id === this.drawerId || (m.v !== 1 && m.v !== -1) || p.vote === m.v || this.clock.now() - p.votedAt < VOTE_MS) return;
         p.vote = m.v;
+        p.votedAt = this.clock.now();
         this.chatAll({ kind: 'info', text: `${p.name} ${m.v === 1 ? 'likes' : 'dislikes'} the drawing` });
         return this.sync();
       case 'votekick': return this.onVoteKick(p, m.id);
@@ -457,6 +436,7 @@ export class Room {
       if (!op) continue;
       const n = op.t === 's' ? op.p.length : 2;
       if (this.pointCount + n > MAX_POINTS || this.ops.length >= MAX_OPS) break;
+      if (op.t === 'f' && ++this.fills > MAX_FILLS) continue;
       this.pointCount += n;
       this.ops.push(op);
       ok.push(op);
@@ -465,7 +445,7 @@ export class Room {
   }
 
   private onUndo(p: Player) {
-    if (this.phase !== 'drawing' || p.id !== this.drawerId || !this.ops.length) return;
+    if (this.phase !== 'drawing' || p.id !== this.drawerId || !this.ops.length || ++this.undos > MAX_UNDOS) return;
     const id = this.ops[this.ops.length - 1].id;
     while (this.ops.length && this.ops[this.ops.length - 1].id === id) {
       const op = this.ops.pop()!;
@@ -476,7 +456,7 @@ export class Room {
 
   private wipe() {
     this.ops = [];
-    this.pointCount = 0;
+    this.pointCount = this.fills = this.undos = 0;
     for (const p of this.players) this.opt.send(p.id, { t: 'wipe' });
   }
 

@@ -50,8 +50,18 @@ By default, players connect to whoever opened the room. The free [PeerJS](https:
 
 - The room closes if the person hosting leaves. In public games, everyone else is moved to a new room.
 - If you host on a phone, keep Blotties open. Phones pause apps in the background.
-- With a direct connection, the host can see the other player's IP address, as in any peer-to-peer game.
 - The relay brokers are free public services with no guarantees. For a group that plays often, your own server is more dependable.
+
+### Privacy
+
+There are no accounts, ads or analytics. Your name, character and settings are stored on your device. When you play online:
+
+- **Whoever hosts the room** gets your name, character, chat, drawings, and a random id that is different for every room. In **Play with anyone**, the host is a stranger.
+- **With a direct connection**, you and the host can see each other's IP address. Players who aren't hosting don't see each other's.
+- **PeerJS** sees your IP address and the room code. **Google and Cloudflare** see your IP address when phones look for a direct route.
+- **EMQX and HiveMQ**, the relay brokers, see your IP address and encrypted messages.
+- **A room code is the only lock on a private room.** Someone who gets the code, or who watches the brokers and spends a lot of computing power on it, could join. They would show up in the player list, and the owner can ban them.
+- **The host's device runs the game**, so a host with a modified app could cheat. Bans can be avoided by reinstalling. Use your own server if this matters to you.
 
 ### Running your own server
 

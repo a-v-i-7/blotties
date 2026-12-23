@@ -17,6 +17,7 @@ const TYPES: Record<string, string> = {
 };
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_ROOMS = 2000;
+const MAX_SOCKETS = 5000;
 
 const rooms = new Set<Room>();
 const sockets = new Map<string, WebSocket>();
@@ -50,6 +51,7 @@ const http = createServer(async (req, res) => {
 
 const wss = new WebSocketServer({ server: http, maxPayload: 128 * 1024 });
 wss.on('connection', (ws) => {
+  if (sockets.size >= MAX_SOCKETS) return ws.close();
   const id = randomUUID();
   let room: Room | null = null, seen = Date.now(), budget = 200;
   sockets.set(id, ws);
@@ -64,7 +66,8 @@ wss.on('connection', (ws) => {
     let m: any;
     try { m = JSON.parse(String(raw)); } catch { return; }
     if (!m || typeof m !== 'object' || m.t === 'ping') return;
-    if (room) return room.handle(id, m);
+    // One bad message must never take every other room down with it.
+    if (room) { try { room.handle(id, m); } catch (e) { console.error('Dropped a player after a bad message:', e); ws.close(); } return; }
     if (m.t !== 'enter' || !m.intent || !m.hello) return;
     const lang: Lang = Object.hasOwn(WORDS, String(m.intent.lang)) ? m.intent.lang : 'en';
     let target: Room | null | undefined;
@@ -75,7 +78,8 @@ wss.on('connection', (ws) => {
       target = [...rooms].filter((r) => r.isPublic && r.settings.lang === lang && !r.full).sort((a, b) => b.size - a.size)[0] ?? newRoom(true, lang);
     } else target = newRoom(false, lang);
     if (!target) { say(ws, { t: 'bye', reason: 'The server is full right now.' }); return ws.close(); }
-    const err = target.join(id, m.hello);
+    let err: string | null;
+    try { err = target.join(id, m.hello); } catch { err = 'That did not work. Try again.'; }
     if (err) { say(ws, { t: 'bye', reason: err }); return ws.close(); }
     room = target;
   });

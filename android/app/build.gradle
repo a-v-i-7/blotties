@@ -34,6 +34,9 @@ android {
             }
         }
     }
+    if (System.getenv('GITHUB_REF')?.startsWith('refs/tags/v') && !System.getenv('KEYSTORE_FILE')) {
+        throw new GradleException('A published build must be signed with the release key.')
+    }
     buildTypes {
         release {
             signingConfig System.getenv('KEYSTORE_FILE') ? signingConfigs.release : signingConfigs.debug

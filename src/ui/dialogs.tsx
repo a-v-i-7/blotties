@@ -61,7 +61,7 @@ export function SettingsDialog({ close }: { close: () => void }) {
   const [server, setServer] = useState(prefs.server);
   const [listening, setListening] = useState<Action | null>(null);
   const url = server.trim();
-  const bad = url !== '' && !/^wss?:\/\/[^\s/]+/.test(url);
+  const bad = url !== '' && !/^(wss:\/\/[^\s/]+|ws:\/\/(localhost|127\.0\.0\.1)(:|\/|$))/.test(url);
 
   useEffect(() => {
     if (!listening) return;

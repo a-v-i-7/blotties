@@ -1,4 +1,4 @@
-import type { ServerMsg } from '../shared/types.ts';
+import { cleanServerMsg } from '../shared/clean.ts';
 import { PING_MS, SILENCE_MS } from './session.ts';
 import type { Handlers, Intent, Profile, Session } from './session.ts';
 
@@ -22,7 +22,10 @@ export function connectWS(url: string, intent: Intent, profile: Profile, h: Hand
     ws.onmessage = (e) => {
       if (over) return;
       seen = Date.now();
-      const m = JSON.parse(e.data) as ServerMsg;
+      let raw: unknown;
+      try { raw = JSON.parse(e.data); } catch { return; }
+      const m = cleanServerMsg(raw);
+      if (!m) return;
       if (m.t === 'bye') return finish(m.reason);
       if (!live) {
         live = true;

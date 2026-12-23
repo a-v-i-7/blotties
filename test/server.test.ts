@@ -47,3 +47,21 @@ test('quick play puts strangers together by language', async () => {
   await b.until((m) => m.t === 'state' && m.s.players.length === 2);
   for (const x of [a, b, c]) x.close();
 });
+
+test('one malicious player cannot bring the server down', async () => {
+  const other = client('ann', { mode: 'create', lang: 'en' });
+  await other.until((m) => m.t === 'state');
+  const a = client('mallory', { mode: 'create', lang: 'en' });
+  const { s } = await a.until((m) => m.t === 'state');
+  const b = client('accomplice', { mode: 'join', code: s.code });
+  await a.until((m) => m.t === 'state' && m.s.players.length === 2);
+  a.send({ t: 'start' });
+  await a.until((m) => m.t === 'state' && m.s.phase === 'choosing');
+  for (const i of ['length', 'map', -1, null]) { a.send({ t: 'pick', i }); b.send({ t: 'pick', i }); }
+  a.send({ t: 'pick', i: 0 });
+  await a.until((m) => m.t === 'state' && m.s.phase === 'drawing');
+  other.send({ t: 'chat', text: 'still here' });
+  await other.until((m) => m.t === 'chat' && m.m.text === 'still here');
+  assert.equal(proc.exitCode, null);
+  for (const x of [a, b, other]) x.close();
+});

@@ -101,6 +101,43 @@ export class Painter {
   }
 }
 
+/** Shows a drawing without ever holding up the app: heavy ones are painted a little at a time. */
+export class Easel {
+  private p: Painter;
+  private queue: DrawOp[] = [];
+  private stale = false;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private all: () => DrawOp[];
+  constructor(canvas: HTMLCanvasElement, all: () => DrawOp[]) { this.p = new Painter(canvas); this.all = all; this.redraw(); }
+
+  op(o: DrawOp) {
+    if (this.stale) return; // the coming redraw includes it
+    if (!this.queue.length && o.t !== 'f') return this.p.apply(o);
+    this.queue.push(o);
+    this.timer ??= setTimeout(() => this.work(), 0);
+  }
+
+  redraw() { this.stale = true; this.timer ??= setTimeout(() => this.work(), 0); }
+  stop() { clearTimeout(this.timer); }
+
+  private work() {
+    const start = performance.now();
+    if (this.stale) {
+      const ops = this.all();
+      this.stale = false;
+      this.p.reset();
+      this.queue = ops.slice(ops.findLastIndex((o) => o.t === 'c') + 1);
+      // The newest stroke may still be growing, and its new pieces arrive separately.
+      const last = this.queue.at(-1);
+      if (last?.t === 's') this.queue[this.queue.length - 1] = { ...last, p: [...last.p] };
+    }
+    let i = 0;
+    while (i < this.queue.length && performance.now() - start < 24) this.p.apply(this.queue[i++]);
+    this.queue = this.queue.slice(i);
+    this.timer = this.queue.length ? setTimeout(() => this.work(), Math.min(60, performance.now() - start)) : undefined;
+  }
+}
+
 export function renderToImage(ops: DrawOp[], scale: number): string {
   const p = new Painter(document.createElement('canvas'), scale);
   p.redraw(ops);
