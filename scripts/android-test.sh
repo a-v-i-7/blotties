@@ -14,8 +14,11 @@ for d in $A $B; do
   adb -s $d shell am wait-for-broadcast-idle >/dev/null 2>&1 || true
 done
 
+# The timer moves during a turn, so the first screen can be missed. Any of these proves the game reached the second phone.
+PLAYING='is choosing a word|Type your guess|The word was|Your turn to draw|Pick a word to draw'
 snap() { adb -s "$1" exec-out screencap -p > "shots/android-$2.png"; }
-dump() { adb -s "$1" shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb -s "$1" shell cat /sdcard/ui.xml || true; }
+# Reading the screen fails while something on it keeps moving, so never fall back to an old copy.
+dump() { adb -s "$1" shell 'rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; cat /sdcard/ui.xml 2>/dev/null' || true; }
 crashed() { adb -s "$1" logcat -b crash -d | grep -A25 "$PKG" || true; }
 wait_for() { # device, pattern
   for _ in $(seq 1 45); do ui=$(dump "$1"); if grep -qE "$2" <<<"$ui"; then return 0; fi
@@ -89,7 +92,7 @@ adb -s $A shell input keyevent KEYCODE_HOME; sleep 20
 adb -s $A shell am start -n $PKG/.MainActivity >/dev/null
 wait_for $A 'text="Start game"'; tap $A 'text="Start game"'
 wait_for $A 'Pick a word to draw'; snap $A choose
-wait_for $B 'is choosing a word'; snap $B wait
+wait_for $B "$PLAYING"; snap $B wait
 echo "PASS: two Android devices joined and started a game, even after the host left the app for 20 seconds"
 
 # ---- Again, with every direct route blocked, as on many mobile networks. Only the relay can work now. ----
@@ -124,5 +127,5 @@ wait_for $B 'text="Settings"'; tap $B 'text="Settings"'
 wait_for $B 'text="Connected to the host through the encrypted relay'
 adb -s $B shell input keyevent KEYCODE_BACK
 wait_for $A 'text="Start game"'; tap $A 'text="Start game"'
-wait_for $A 'Pick a word to draw'; wait_for $B 'is choosing a word'; snap $B relay-game
+wait_for $A 'Pick a word to draw'; wait_for $B "$PLAYING"; snap $B relay-game
 echo "PASS: with direct routes blocked, the second phone joined through the relay after the host changed network"
