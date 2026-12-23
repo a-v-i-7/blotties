@@ -44,6 +44,8 @@ const OPS_CHUNK = 6000;
 
 /** Above 1, so drawing well beats the average guesser. Below 2, so guessing always helps the guesser more than the artist. */
 const ARTIST_SHARE = 1.25;
+/** For a drawing that everyone got. */
+const FULL_HOUSE = 50;
 const round5 = (n: number) => Math.round(n / 5) * 5;
 
 /** What someone who dropped out of a running game gets back if they return. */
@@ -351,7 +353,7 @@ export class Room {
       // Each extra correct guess therefore helps the artist. With a single guesser the two are a team and earn the same.
       const missed = this.players.filter((p) => p.id !== this.drawerId && this.eligible.has(p.id) && !p.guessed).length;
       const n = this.rightCount + missed;
-      drawer.gained = round5(((n === 1 ? 1 : ARTIST_SHARE) * this.rightSum) / n);
+      drawer.gained = n === 1 ? this.rightSum : round5((ARTIST_SHARE * this.rightSum) / n) + (missed ? 0 : FULL_HOUSE);
     }
     for (const p of this.players) p.score += p.gained;
     this.endReason = reason;

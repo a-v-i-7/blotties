@@ -46,7 +46,10 @@ function table(n: number, rounds = 2) {
 test('exact points for guessers and the artist', () => {
   const g = table(4);
   g.draw(); g.guess('p1', 10); g.guess('p2', 20); g.guess('p3', 40);
-  assert.deepEqual(['p1', 'p2', 'p3', 'p0'].map((p) => g.of(p).gained), [320, 270, 195, 325]);
+  assert.deepEqual(['p1', 'p2', 'p3', 'p0'].map((p) => g.of(p).gained), [320, 270, 195, 375]);
+  const miss = table(4);
+  miss.draw(); miss.guess('p1', 10); miss.guess('p2', 20); miss.timeUp();
+  assert.equal(miss.of('p0').gained, 245, 'no bonus when someone misses');
   const h = table(8);
   h.draw(); h.guess('p1', 10); h.timeUp();
   assert.equal(h.of('p0').gained, 55, 'one friend being told the word is not worth much');

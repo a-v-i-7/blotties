@@ -36,7 +36,7 @@ A Mac version is still being tested and will be added later. There is no iPhone 
 ## Scoring
 
 - **Guessing:** 60 points, plus up to 240 for speed (240 × the share of the turn that is left), plus 50, 30 or 15 for being the 1st, 2nd or 3rd to get it. Wrong guesses cost nothing.
-- **Drawing:** 1.25 × the average of what the guessers earned, where a miss counts as 0. If nobody guesses, or the artist leaves, the artist gets nothing.
+- **Drawing:** 1.25 × the average of what the guessers earned, where a miss counts as 0, plus 50 if everyone gets it. If nobody guesses, or the artist leaves, the artist gets nothing.
 - **Two players:** you are a team, so the artist earns the same as the guesser.
 - **Joining partway:** you start at 0 and can score straight away, but you don't affect that turn's artist.
 - **Losing your connection:** rejoin the same game on the same device and your score comes back.
