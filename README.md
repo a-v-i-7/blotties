@@ -9,16 +9,21 @@ One of you draws. Everyone else races to guess. A free draw-and-guess party game
 | Device | File |
 | --- | --- |
 | Windows | [Installer](https://github.com/a-v-i-7/blotties/releases/latest/download/Blotties-Windows-Setup.exe) or [portable app](https://github.com/a-v-i-7/blotties/releases/latest/download/Blotties-Windows-Portable.exe) |
+| Mac with an Apple chip | [DMG](https://github.com/a-v-i-7/blotties/releases/latest/download/Blotties-macOS-arm64.dmg) |
+| Mac with an Intel chip | [DMG](https://github.com/a-v-i-7/blotties/releases/latest/download/Blotties-macOS-x64.dmg) (untested) |
 | Android 8 or newer | [APK](https://github.com/a-v-i-7/blotties/releases/latest/download/Blotties-Android.apk) |
 | Linux | [AppImage](https://github.com/a-v-i-7/blotties/releases/latest/download/Blotties-Linux.AppImage) |
 
 The apps are not signed with a paid developer certificate, so the first launch shows a warning:
 
 - **Windows:** choose *More info*, then *Run anyway*.
+- **Mac:** try to open the app once, then go to *System Settings → Privacy & Security* and choose *Open Anyway*.
 - **Android:** allow your browser to install unknown apps when asked.
 - **Linux:** make the file executable first, with `chmod +x Blotties-Linux.AppImage`.
 
-A Mac version is still being tested and will be added later. There is no iPhone download, because Apple only allows installs through its own store.
+The Intel Mac version is built with every release, but nobody has tried it on an Intel Mac yet. If it doesn't work, please [open an issue](https://github.com/a-v-i-7/blotties/issues). Mac files can appear a few minutes after the others in a new release.
+
+There is no iPhone download, because Apple only allows installs through its own store.
 
 ## What's in it
 
