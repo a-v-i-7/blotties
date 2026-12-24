@@ -15,7 +15,8 @@
     "desktop": "vite build && electron .",
     "dist": "npm run build && electron-builder --publish never",
     "android:sync": "npm run build && cap sync android",
-    "android:test": "bash scripts/android-local.sh"
+    "android:test": "bash scripts/android-local.sh",
+    "android:four": "bash scripts/four-local.sh"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.0",

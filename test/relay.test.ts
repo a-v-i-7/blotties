@@ -6,12 +6,13 @@ import { knock, listen } from '../src/net/relay.ts';
 import type { Link } from '../src/net/relay.ts';
 
 // A tiny MQTT broker that can lose messages, split packets, and record what it saw.
-function broker(loss: (topic: string) => boolean, delay = 0) {
-  const frozen = new Set<any>();
+function broker(loss: (topic: string) => boolean, delay = 0, sideOf: (nth: number) => number = () => 0) {
+  const side = new Map<any, number>(); let nth = 0;
+  const frozen = new Set<any>(), deaf = new Set<any>();
   const wss = new WebSocketServer({ port: 0, handleProtocols: () => 'mqtt' });
   const subs = new Map<any, string[]>(), seen: Buffer[] = [];
   wss.on('connection', (ws) => {
-    subs.set(ws, []);
+    subs.set(ws, []); side.set(ws, sideOf(nth++));
     ws.on('message', (d: Buffer) => {
       if (frozen.has(ws)) return;
       if (d[0] === 0xc0) ws.send(Buffer.from([0xd0, 0]));
@@ -25,8 +26,8 @@ function broker(loss: (topic: string) => boolean, delay = 0) {
       if (d[0] === 0x30) {
         seen.push(d);
         const topic = b.subarray(2, 2 + b.readUInt16BE(0)).toString();
-        if (loss(topic)) return;
-        for (const [to, list] of subs) if (list.includes(topic) && !frozen.has(to)) { const cut = Math.floor(d.length / 2), go = () => { to.send(d.subarray(0, cut)); to.send(d.subarray(cut)); }; if (delay) setTimeout(go, delay); else go(); }
+        if (loss(topic) || deaf.has(ws)) return;
+        for (const [to, list] of subs) if (list.includes(topic) && side.get(to) === side.get(ws) && !frozen.has(to) && !deaf.has(to)) { const cut = Math.floor(d.length / 2), go = () => { to.send(d.subarray(0, cut)); to.send(d.subarray(cut)); }; if (delay) setTimeout(go, delay); else go(); }
       }
     });
     ws.on('close', () => subs.delete(ws));
@@ -34,7 +35,8 @@ function broker(loss: (topic: string) => boolean, delay = 0) {
   after(() => { for (const c of wss.clients) c.terminate(); wss.close(); });
   const replay = (d: Buffer) => { let i = 1; while (d[i] & 128) i++; const b = d.subarray(i + 1), topic = b.subarray(2, 2 + b.readUInt16BE(0)).toString(); for (const [to, list] of subs) if (list.includes(topic)) to.send(d); };
   return { replay, url: () => `ws://localhost:${(wss.address() as AddressInfo).port}`, seen, /** Like a phone changing networks: the connections look open to both ends, but nothing gets through. */
-    freeze: () => { for (const c of wss.clients) frozen.add(c); }, count: () => wss.clients.size, kick: () => { for (const c of wss.clients) c.terminate(); } };
+    freeze: () => { for (const c of wss.clients) frozen.add(c); }, /** Still answers checks, but passes nothing on. */
+    deafen: () => { for (const c of wss.clients) deaf.add(c); }, count: () => wss.clients.size, kick: () => { for (const c of wss.clients) c.terminate(); } };
 }
 const until = async (ok: () => boolean, what: string) => { for (let i = 0; i < 400; i++) { if (ok()) return; await new Promise((r) => setTimeout(r, 25)); } throw new Error(`timed out: ${what}`); };
 
@@ -166,6 +168,68 @@ test('two brokers at once: the faster copy counts, and losing either one mid-gam
   assert.deepEqual(back, got);
   assert.ok(!closed && guest.open);
   guest.close(); stop();
+});
+
+test('a connection that silently dies mid-game is replaced within seconds, even with no working second broker', async () => {
+  const good = broker(() => false), useless = broker(() => true), urls = [good.url(), useless.url()];
+  const hostGot: any[] = [], guestGot: any[] = [];
+  const stop = listen('frozen', (l) => { l.ondata = (m) => { hostGot.push(m); l.send({ echo: 1 }); }; }, urls);
+  const guest = await knock('frozen', 8000, urls).link;
+  assert.ok(guest);
+  guest.ondata = (m) => guestGot.push(m);
+  guest.send({ hi: 1 });
+  await until(() => guestGot.length === 1, 'first answer');
+  good.freeze();
+  await new Promise((r) => setTimeout(r, 2500));
+  const said = Date.now();
+  guest.send({ guess: 'office' });
+  await until(() => hostGot.length === 2 && guestGot.length === 2, 'the guess and its answer');
+  assert.ok(Date.now() - said < 8000, `took ${Date.now() - said} ms`);
+  guest.close(); stop();
+});
+
+test('a connection that answers checks but stops delivering is replaced', async () => {
+  // Alone, and next to a second broker that works but is slow.
+  await Promise.all([[], [broker(() => false, 2500).url()]].map(async (others, k) => {
+    const good = broker(() => false, 10), urls = [good.url(), ...others], late: number[] = [];
+    let got = 0;
+    const stop = listen(`deaf${k}`, (l) => { l.ondata = (m: any) => { got++; late.push(Date.now() - m.at); }; l.send({ hi: 1 }); }, urls);
+    const guest = await knock(`deaf${k}`, 8000, urls).link;
+    assert.ok(guest);
+    guest.ondata = () => {};
+    let sent = 0;
+    const talk = setInterval(() => { guest.send({ at: Date.now() }); sent++; }, 250);
+    await new Promise((r) => setTimeout(r, 4000));
+    good.deafen();
+    await new Promise((r) => setTimeout(r, 14000));
+    late.length = 0;
+    await new Promise((r) => setTimeout(r, 1500));
+    clearInterval(talk);
+    assert.ok(late.length > 3 && Math.max(...late) < 1000, `${k ? 'two brokers' : 'one broker'}: quick again, got ${late.length}, worst ${Math.max(...late)} ms`);
+    await until(() => got === sent, 'everything arrived');
+    guest.close(); stop();
+  }));
+});
+
+test('players on two halves of a broker that stopped talking to each other still find each other', async () => {
+  // Public brokers run on several servers, and now and then those stop passing messages on. Everyone looks connected.
+  await Promise.all([
+    [0, 0, 1, 1, 1, 0], // host on one side, guest on the other: only a new connection helps
+    [0, 1, 1, 1], // the host covers both sides from the start
+    [0, 0, 1, 0], // the guest does
+  ].map(async (sides, k) => {
+    const b = broker(() => false, 5, (n) => sides[n] ?? n % 2), urls = [b.url(), b.url()];
+    let up = 0, down = 0;
+    const stop = listen(`split${k}`, (l) => { l.ondata = () => { up++; l.send({ back: 1 }); }; l.send({ hi: 1 }); }, urls);
+    await until(() => b.count() === 2, 'the host is listening');
+    const began = Date.now(), guest = await knock(`split${k}`, 9000, urls).link;
+    assert.ok(guest, `case ${k} joins`);
+    guest.ondata = () => { down++; };
+    assert.ok(Date.now() - began < 7000, `case ${k} took ${Date.now() - began} ms`);
+    for (let i = 0; i < 20; i++) { guest.send({ i }); await new Promise((r) => setTimeout(r, 50)); }
+    await until(() => up === 20 && down === 21, `case ${k}: everything arrives once, got ${up} and ${down}`);
+    guest.close(); stop();
+  }));
 });
 
 test('a hello lost on the fast broker does not leave the game on the slow one', async () => {

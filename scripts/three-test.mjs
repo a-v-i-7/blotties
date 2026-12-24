@@ -15,9 +15,17 @@ const web = createServer(async (q, r) => {
 }).listen(0);
 const browser = await chromium.launch({ channel: process.env.BROWSER ?? 'msedge' });
 const T = Date.now(), log = (s) => console.log(`${((Date.now() - T) / 1000).toFixed(1)}s ${s}`);
+/** Messages per second on every relay connection, to explain a slow moment. */
+const wires = [];
+const wireReport = () => { for (const w of wires) if (w.in.length > 1) for (const k of ['in', 'out']) console.log(`    ${w.name} ${w.broker} ${k.padEnd(3)}${w.closed} | ${Array.from(w[k], (v) => v ?? 0).join(' ')}`); };
 async function open(name) {
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
   page.on('pageerror', (e) => log(`${name} error: ${e}`));
+  page.on('websocket', (ws) => {
+    const broker = /emqx/.test(ws.url()) ? 'EMQX' : /hivemq/.test(ws.url()) ? 'HiveMQ' : null; if (!broker) return;
+    const w = { name, broker, in: [], out: [], closed: '' }, tick = (a) => { const k = Math.floor((Date.now() - T) / 1000); a[k] = (a[k] ?? 0) + 1; }; wires.push(w);
+    ws.on('framereceived', () => tick(w.in)); ws.on('framesent', () => tick(w.out)); ws.on('close', () => { w.closed = `, closed at ${((Date.now() - T) / 1000).toFixed(1)}s`; });
+  });
   await page.addInitScript(() => { const R = RTCPeerConnection; window.RTCPeerConnection = class extends R { constructor(c) { super({ ...c, iceTransportPolicy: 'relay' }); } };
     const W = WebSocket; window.lines = []; window.WebSocket = class extends W { constructor(...a) { super(...a); window.lines.push(this); if (window.dead) window.cut(this); } };
     window.cut = (w) => { w.send = () => {}; w.addEventListener('message', (e) => { if (w.cut) e.stopImmediatePropagation(); }); w.cut = true; Object.defineProperty(w, 'onmessage', { set() {}, get: () => null }); }; });
@@ -53,6 +61,7 @@ try {
   assert.equal(dropped, null, 'Gus was dropped');
   assert.equal(new Set(all).size, 1, 'the drawings differ');
   assert.ok(Date.now() - end < 2500, 'too far behind');
+  if (process.env.LAG_ONLY) { console.log('PASS'); await browser.close(); process.exit(0); }
   // Break Gus's lines for good: nothing gets in or out, as when a phone loses its network without noticing.
   const score = async (p) => (await seen(p)).match(/Gus (\d+) pts/)?.[1];
   const had = await score(host);
@@ -64,5 +73,5 @@ try {
   await gus.waitForTimeout(1500);
   assert.equal(await score(gus), had, 'the score came back'); assert.equal((await seen(host)).match(/Gus \d+ pts/g).length, 1, 'only one Gus');
   console.log('PASS'); code = 0;
-} catch (e) { console.log('FAIL', e.message.split('\n')[0]); for (const p of [host, gus, dee]) console.log('   ', (await seen(p)).slice(0, 260)); }
+} catch (e) { console.log('FAIL', e.message.split('\n')[0]); wireReport(); for (const p of [host, gus, dee]) console.log('   ', (await seen(p)).slice(0, 260)); }
 await browser.close(); process.exit(code);

@@ -14,6 +14,9 @@ export interface Link {
 
 /** Best first. Everything goes through all of them at once and the first copy to arrive counts, so a slow or broken one holds nobody up. */
 export const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+/** The best broker runs on two servers that now and then stop passing messages to each other, while everyone still looks connected.
+ * Two connections usually land on both, and a connection that hears nothing is opened again until it lands on the right one. */
+const PATHS = [...BROKERS, BROKERS[0]];
 /** Brokers throw away what goes over their limit (about 10 messages a second), so stay well under it and send fewer, bigger ones. */
 const GAP_MS = 150;
 /** A moment for messages sent together to travel together. */
@@ -22,6 +25,10 @@ const GATHER_MS = 20;
 const WINDOW = 10;
 const ACK_MS = 400;
 const BEAT_MS = 4000;
+/** A path that brings nothing for this long is replaced, or after a third of it if another path did bring messages. */
+const SILENT_MS = 9000;
+/** How long to wait for the host's first answer on a path before trying another connection. */
+const ANSWER_MS = 2500;
 const KEEP_FRAMES = 1500;
 const MAX_LINKS = 60;
 /** Limits on what the other side can make us hold. */
@@ -30,8 +37,9 @@ const MAX_QUEUE = 5000;
 const MAX_FRAME = 1 << 20;
 const FRAME_CHARS = 24000;
 const KEY_CHARS = 130;
-/** How often to check that a broker is still there, and how long to wait for its answer. */
-const TIMES = { pingMs: 12000, pongMs: 6000 };
+/** How often to check that a broker is still there, and how long to wait for its answer. When we are talking and it has said nothing for `quietMs`, check at once. */
+interface Times { pingMs: number; pongMs: number; quietMs?: number }
+const TIMES: Times = { pingMs: 12000, pongMs: 3500, quietMs: 1500 };
 
 type Bytes = Uint8Array<ArrayBuffer>;
 const enc = new TextEncoder(), dec = new TextDecoder();
@@ -109,6 +117,37 @@ class Pace {
   }
 }
 
+/** Replaces connections that look fine but have stopped delivering. Both sides of a link say something every BEAT_MS, so silence means trouble. */
+class Watch {
+  private paths = new Map<Mqtt, { at: number; missed: number; wait: number }>();
+  private timer: ReturnType<typeof setInterval>;
+  private last = Date.now();
+  constructor() { this.timer = setInterval(() => this.look(), 500); }
+
+  heard(from: Mqtt) {
+    for (const [m, p] of this.paths) if (m !== from) p.missed++;
+    const p = this.paths.get(from);
+    // Trust comes back slowly, so a broker that keeps failing isn't called again and again.
+    this.paths.set(from, { at: Date.now(), missed: 0, wait: Math.max(SILENT_MS, (p?.wait ?? 0) * 0.9) });
+  }
+
+  private look() {
+    const now = Date.now(), slept = now - this.last > 3000;
+    this.last = now;
+    for (const [m, p] of this.paths) {
+      // After a pause, or while it is reconnecting anyway, start counting afresh.
+      if (slept || !m.ready) { p.at = now; p.missed = 0; continue; }
+      const quiet = now - p.at;
+      if (quiet < p.wait && !(p.missed >= 8 && quiet > p.wait / 3)) continue;
+      p.at = now; p.missed = 0; p.wait = Math.min(120000, p.wait * 2);
+      m.renew();
+    }
+  }
+  /** Nobody left to hear from. */
+  clear() { this.paths.clear(); }
+  stop() { clearInterval(this.timer); }
+}
+
 class Mqtt {
   onmessage: (topic: string, body: Bytes) => void = () => {};
   onready: () => void = () => {};
@@ -121,7 +160,8 @@ class Mqtt {
   private ping: ReturnType<typeof setInterval> | undefined;
   private pong: ReturnType<typeof setTimeout> | undefined;
   private started = 0;
-  private times: typeof TIMES;
+  private heard = 0;
+  private times: Times;
   private url: string;
   private topics: string[];
   private will?: string;
@@ -140,11 +180,14 @@ class Mqtt {
     if (Date.now() - this.started > 2500) { this.wait = 500; this.connect(); }
   };
 
+  /** Start over with a new connection, which often lands on a healthier server. */
+  renew() { if (!this.closed) { this.wait = 500; this.connect(); } }
+
   /** A phone that slept or changed network can hold a dead connection that still looks open, so make the broker prove it is there. */
   private check(ms = this.times.pongMs) {
     this.raw(packet(0xc0));
     clearTimeout(this.pong);
-    this.pong = setTimeout(() => { if (this.ready && !this.closed) { this.wait = 500; this.connect(); } }, ms);
+    this.pong = setTimeout(() => { this.pong = undefined; if (this.ready && !this.closed) { this.wait = 500; this.connect(); } }, ms);
   }
 
   private connect() {
@@ -176,6 +219,7 @@ class Mqtt {
     this.ready = false;
     clearInterval(this.ping);
     clearTimeout(this.pong);
+    this.pong = undefined;
     const ws = this.ws;
     this.ws = null;
     if (ws) { ws.onclose = null; ws.onerror = null; ws.close(); }
@@ -183,6 +227,8 @@ class Mqtt {
 
   private read(more: Bytes) {
     clearTimeout(this.pong);
+    this.pong = undefined;
+    this.heard = Date.now();
     this.buf = this.buf.length ? join(this.buf, more) : more;
     for (;;) {
       let len = 0, shift = 1, i = 1;
@@ -215,7 +261,11 @@ class Mqtt {
   }
 
   private raw(b: Bytes) { if (this.ws?.readyState === 1) this.ws.send(b); }
-  publish(topic: string, body: ArrayLike<number>) { if (this.ready) this.raw(packet(0x30, str(topic), body)); }
+  publish(topic: string, body: ArrayLike<number>) {
+    if (!this.ready) return;
+    this.raw(packet(0x30, str(topic), body));
+    if (this.pong === undefined && Date.now() - this.heard > (this.times.quietMs ?? 1500)) this.check();
+  }
   close() {
     this.closed = true;
     this.stopWatching();
@@ -443,10 +493,10 @@ const HELLO = 0, DATA = 1;
 const ID_BYTES = 8;
 
 /** Waits for players on every broker. Returns a function that stops listening. */
-export function listen(room: string, onLink: (l: Link) => void, brokers = BROKERS, times = TIMES): () => void {
+export function listen(room: string, onLink: (l: Link) => void, brokers = PATHS, times = TIMES): () => void {
   let stopped = false;
   const clients: Mqtt[] = [];
-  const pace = new Pace(() => clients.some((c) => c.ready));
+  const pace = new Pace(() => clients.some((c) => c.ready)), watch = new Watch();
   type Guest = { link: Promise<RelayLink>; paths: Set<Mqtt> };
   const guests = new Map<string, Guest>();
   const live = new Map<string, RelayLink>();
@@ -467,6 +517,7 @@ export function listen(room: string, onLink: (l: Link) => void, brokers = BROKER
             await link.receive(rest);
             // Hearing them here means they listen here too, even if their hello got lost.
             if (!known && link.proven) g.paths.add(mqtt);
+            if (link.open && link.proven) watch.heard(mqtt);
             return;
           }
           if (b[0] !== HELLO || rest.length !== KEY_CHARS) return;
@@ -488,7 +539,7 @@ export function listen(room: string, onLink: (l: Link) => void, brokers = BROKER
           const link = await g.link;
           mqtt.publish(`${topic}/${id}`, join([HELLO], enc.encode(mine)));
           if (fresh) {
-            const forget = () => { guests.delete(id); live.delete(id); };
+            const forget = () => { guests.delete(id); live.delete(id); if (!live.size) watch.clear(); };
             live.set(id, link);
             link.onclose = forget;
             onLink(link);
@@ -499,22 +550,22 @@ export function listen(room: string, onLink: (l: Link) => void, brokers = BROKER
       };
     }
   });
-  return () => { stopped = true; for (const c of clients) c.close(); };
+  return () => { stopped = true; watch.stop(); for (const c of clients) c.close(); };
 }
 
 /** Knocks on a room through every broker, and keeps using all that the host answers on. Null means nobody answered. */
-export function knock(room: string, ms: number, brokers = BROKERS, times = TIMES): { link: Promise<Link | null>; reached(): boolean; cancel(): void } {
+export function knock(room: string, ms: number, brokers = PATHS, times = TIMES): { link: Promise<Link | null>; reached(): boolean; cancel(): void } {
   let reached = false;
   let settle!: (l: Link | null) => void, over = false;
   const clients: Mqtt[] = [];
-  const pace = new Pace(() => clients.some((c) => c.ready));
+  const pace = new Pace(() => clients.some((c) => c.ready)), watch = new Watch();
   const link = new Promise<Link | null>((r) => { settle = r; });
   const finish = (l: Link | null) => {
     if (over) return;
     over = true;
     clearTimeout(timer);
     clearInterval(again);
-    if (!l) for (const c of clients) c.close();
+    if (!l) { watch.stop(); for (const c of clients) c.close(); }
     settle(l);
   };
   const timer = setTimeout(() => finish(null), ms);
@@ -528,7 +579,7 @@ export function knock(room: string, ms: number, brokers = BROKERS, times = TIMES
     let live: RelayLink | null = null, made: RelayLink | null = null, starting = false;
     const waiting: Bytes[] = [];
     // Leave time for a goodbye to be encrypted and sent.
-    const shut = () => { setTimeout(() => { for (const c of clients) c.close(); }, 400); };
+    const shut = () => { watch.stop(); setTimeout(() => { for (const c of clients) c.close(); }, 400); };
     const start = async (theirs: Bytes) => {
       starting = true;
       try {
@@ -549,11 +600,19 @@ export function knock(room: string, ms: number, brokers = BROKERS, times = TIMES
     };
     const says: (() => void)[] = [], heard = new Set<Mqtt>();
     const began = Date.now();
-    for (const [rank, url] of brokers.entries()) {
+    for (const url of brokers) {
+      const rank = [...new Set(brokers)].indexOf(url);
+      let since = 0, patience = ANSWER_MS;
       const mqtt = new Mqtt(url, [`${topic}/${id}`, `${topic}/gone`], undefined, times);
       clients.push(mqtt);
       // Hosts on v1.0.2 answer only on the broker that brings the first hello, so give the best one a head start.
-      const say = () => { if (!heard.has(mqtt) && Date.now() - began >= rank * 1500) mqtt.publish(`${topic}/host`, join([HELLO], me, mine)); };
+      const say = () => {
+        const now = Date.now();
+        if (heard.has(mqtt) || !mqtt.ready || now - began < rank * 1500) return;
+        since ||= now;
+        if (now - since > patience) { since = 0; patience = Math.min(30000, patience * 1.6); return mqtt.renew(); }
+        mqtt.publish(`${topic}/host`, join([HELLO], me, mine));
+      };
       says.push(say);
       // Also when a broker comes late or comes back, so the host learns that this path works.
       mqtt.onready = () => { reached = true; heard.delete(mqtt); if (!made || made.open) say(); };
@@ -561,7 +620,7 @@ export function knock(room: string, ms: number, brokers = BROKERS, times = TIMES
         if (t.endsWith('/gone')) return live?.suspect();
         const rest = b.slice(1);
         heard.add(mqtt);
-        if (b[0] === DATA) { if (live) live.receive(rest); else if (waiting.length < 64) waiting.push(rest); return; }
+        if (b[0] === DATA) { watch.heard(mqtt); if (live) live.receive(rest); else if (waiting.length < 64) waiting.push(rest); return; }
         if (b[0] === HELLO && !starting && !over) void start(rest);
       };
     }

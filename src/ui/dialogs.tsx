@@ -40,16 +40,26 @@ const ROUTES = {
   server: 'Connected to your game server.', offline: 'Playing offline.',
 };
 
+function verdict({ matchmaking, nat, relays }: Check): string {
+  if (!matchmaking) return "Rooms can't be opened or found on this network.";
+  if (!relays.some(Boolean)) {
+    return nat === 'blocked' ? 'This network is blocking Blotties. Try another one, or turn off any VPN or ad blocker.' : 'You can only play with people whose networks allow direct connections.';
+  }
+  if (nat === 'steady') return 'Good host: most friends should be able to connect straight to you.';
+  if (nat === 'unknown') return 'You can host and join from here.';
+  return `Better to join than to host: this network ${nat === 'blocked' ? 'blocks direct connections' : 'often gets in the way of direct connections'}, so friends elsewhere may need the slower relay. If someone else's check says "Good host", let them open the room.`;
+}
+
 function ConnectionCheck() {
   const [r, setR] = useState<Check | 'busy' | null>(null);
   const run = async () => { setR('busy'); setR(await (await import('../net/p2p.ts')).checkConnection()); };
-  const line = (ok: boolean, what: string) => <li className={ok ? 'yes' : 'no'}>{what}: <b>{ok ? 'working' : 'blocked'}</b></li>;
+  const line = (ok: boolean, what: string, say = ok ? 'working' : 'blocked') => <li className={ok ? 'yes' : 'no'}>{what}: <b>{say}</b></li>;
   return (
     <div className="check">
       <button className="btn small" type="button" disabled={r === 'busy'} onClick={() => void run()}>{r === 'busy' ? 'Checking' : 'Check my connection'}</button>
       {r && r !== 'busy' && <div role="status">
-        <ul>{line(r.matchmaking, 'Finding rooms')}{line(r.direct, 'Direct connections')}{r.relays.map((ok, i) => <Fragment key={i}>{line(ok, `Backup relay ${i + 1}`)}</Fragment>)}</ul>
-        <p>{!r.matchmaking ? "Rooms can't be opened or found on this network." : r.relays.some(Boolean) ? 'You can host and join from here.' : r.direct ? 'You can only play with people whose networks allow direct connections.' : 'This network is blocking Blotties. Try another one, or turn off any VPN or ad blocker.'}</p>
+        <ul>{line(r.matchmaking, 'Finding rooms')}{line(r.nat !== 'blocked' && r.nat !== 'changing', 'Direct connections', r.nat === 'changing' ? 'unreliable' : undefined)}{r.relays.map((ok, i) => <Fragment key={i}>{line(ok, `Backup relay ${i + 1}`)}</Fragment>)}</ul>
+        <p>{verdict(r)}</p>
       </div>}
     </div>
   );

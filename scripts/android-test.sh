@@ -38,6 +38,16 @@ tap() { # device, attribute pattern; uses the last dump
   adb -s "$1" shell input tap $(((a + c) / 2)) $(((b + d) / 2))
 }
 
+# A slow phone sometimes misses a tap while its keyboard is moving. The code only stays in the box if the game never started joining,
+# so tapping again can't hide a failed connection.
+press_join() {
+  for n in 1 2 3; do
+    wait_for $B 'text="Join"'; tap $B 'text="Join"'; sleep 4
+    ui=$(dump $B); grep -q "text=\"$code\"" <<<"$ui" && grep -q 'text="Join"' <<<"$ui" || return 0
+    echo "The phone missed tap $n on Join"
+  done
+}
+
 for d in $A $B; do
   adb -s $d install -r Blotties-Android.apk
   adb -s $d logcat -b crash -c || true
@@ -77,7 +87,7 @@ nearby() { adb -s "$1" shell dumpsys wifi | grep -c "blotties-nearby" || true; }
 wait_for $B 'resource-id="code"'
 tap $B 'resource-id="code"'; sleep 1
 adb -s $B shell input text "$code"; sleep 1
-wait_for $B 'text="Join"'; tap $B 'text="Join"'
+press_join
 wait_for $B 'text="Waiting for [^"]* to start'; snap $B joined
 echo "The second phone joined"
 wait_for $B 'text="Leave"'
@@ -114,7 +124,7 @@ open_game
 wait_for $B 'text="Settings"'; tap $B 'text="Settings"'
 wait_for $B 'text="Check my connection"'; tap $B 'text="Check my connection"'
 wait_for $B 'Backup relay 2'; snap $B check
-echo "Connection check with direct routes blocked:"; grep -oE 'text="(Finding rooms|Direct connections|Backup relay|working|blocked|You can|This network)[^"]*"' <<<"$ui" || true
+echo "Connection check with direct routes blocked:"; grep -oE 'text="(Finding rooms|Direct connections|Backup relay|working|blocked|You can|This network|Good host|Better to join)[^"]*"' <<<"$ui" || true
 adb -s $B shell input keyevent KEYCODE_BACK
 
 wait_for $A 'text="Create a private room"'; tap $A 'text="Create a private room"'
@@ -130,7 +140,7 @@ echo "Host network now: $(adb -s $A shell ip route get 1.1.1.1 | head -1)"
 
 wait_for $B 'resource-id="code"'; tap $B 'resource-id="code"'; sleep 1
 adb -s $B shell input text "$code"; sleep 1
-wait_for $B 'text="Join"'; tap $B 'text="Join"'
+press_join
 wait_for $B 'text="Waiting for [^"]* to start'; snap $B relay-joined
 wait_for $B 'text="Settings"'; tap $B 'text="Settings"'
 wait_for $B 'text="Connected to the host through the encrypted relay'

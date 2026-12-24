@@ -3,6 +3,8 @@ import type { DataConnection } from 'peerjs';
 import { cleanServerMsg } from '../shared/clean.ts';
 import { Room } from '../shared/engine.ts';
 import type { ClientMsg, Lang, ServerMsg } from '../shared/types.ts';
+import { STUN, checkNat } from './nat.ts';
+import type { Nat } from './nat.ts';
 import { BROKERS, canReach, knock, listen, onNetworkChange } from './relay.ts';
 import type { Link } from './relay.ts';
 import { PING_MS, SILENCE_MS, makeCode } from './session.ts';
@@ -26,7 +28,7 @@ const MAX_HOST_MSGS = 6000;
 const GHOST_MS = 8000;
 /** The host says something every PING_MS. Players give up on a silent line sooner than hosts do, because they get back in by themselves. */
 const GUEST_SILENCE_MS = 30000;
-const OPTIONS = { debug: 0, config: { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] } };
+const OPTIONS = { debug: 0, config: { iceServers: [{ urls: STUN }] } };
 /** When to try again for a direct connection after getting in through the relay. */
 const UPGRADE_AFTER = [500, 12000, 40000, 120000];
 const NO_INTERNET = "Couldn't reach the matchmaking service. Check your internet connection.";
@@ -354,21 +356,12 @@ export async function connectP2P(intent: Intent, profile: Profile, h: Handlers):
     : "That room exists, but the host isn't answering. Ask them to open Blotties and run the connection check in Settings, then try again.");
 }
 
-export interface Check { matchmaking: boolean; direct: boolean; relays: boolean[] }
+export interface Check { matchmaking: boolean; nat: Nat; relays: boolean[] }
 
 /** Tries each part of the connection on its own, so it is clear which one a network blocks. */
 export async function checkConnection(): Promise<Check> {
-  const direct = async () => {
-    const pc = new RTCPeerConnection(OPTIONS.config);
-    try {
-      pc.createDataChannel('check');
-      const seen = new Promise<boolean>((r) => { pc.onicecandidate = (e) => { if (e.candidate?.type === 'srflx') r(true); else if (!e.candidate) r(false); }; });
-      await pc.setLocalDescription(await pc.createOffer());
-      return (await Promise.race([seen, sleep(10000)])) ?? false;
-    } catch { return false; } finally { pc.close(); }
-  };
-  const [matchmaking, open, relays] = await Promise.all([
-    openPeer().then((p) => { p.destroy(); return true; }, () => false), direct(), Promise.all(BROKERS.map((b) => canReach(b))),
+  const [matchmaking, nat, relays] = await Promise.all([
+    openPeer().then((p) => { p.destroy(); return true; }, () => false), checkNat(), Promise.all(BROKERS.map((b) => canReach(b))),
   ]);
-  return { matchmaking, direct: open, relays };
+  return { matchmaking, nat, relays };
 }
