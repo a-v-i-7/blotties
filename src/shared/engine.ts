@@ -155,19 +155,20 @@ export class Room {
     this.kickVotes.delete(id);
     for (const v of this.kickVotes.values()) v.delete(id);
     if (!this.players.length) { this.stopTimers(); this.phase = 'lobby'; return; }
+    // Someone whose connection died may be back already, before we noticed the old one was gone.
+    const back = this.players.find((p) => p.clientId === gone.clientId && p.joinedAt > lastSeen);
+    if (back?.name.startsWith(`${gone.name} `)) back.name = gone.name;
     if (this.phase !== 'lobby') {
       const saved: Saved = {
         score: gone.score, gained: gone.gained, guessed: gone.guessed, counted: this.phase !== 'drawing',
         turn: this.turn, drew: this.drawn.has(id), eligible: this.eligible.has(id),
       };
-      // Someone whose connection died may be back already, before we noticed the old one was gone.
-      const back = this.players.find((p) => p.clientId === gone.clientId && p.joinedAt > lastSeen);
       if (back) this.restore(back, saved); else {
         this.away.set(gone.clientId, saved);
         if (this.away.size > MAX_AWAY) this.away.delete(this.away.keys().next().value!);
       }
     }
-    this.chatAll({ kind: 'warn', text: `${gone.name} ${note}` });
+    this.chatAll(back ? { kind: 'info', text: `${back.name} is back` } : { kind: 'warn', text: `${gone.name} ${note}` });
     if (this.phase === 'lobby') {
       if (this.isPublic && this.players.length < 2) this.stopTimers();
     } else if (this.phase !== 'gameover' && this.players.length < 2) {

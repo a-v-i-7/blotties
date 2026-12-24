@@ -1,7 +1,7 @@
 {
   "name": "blotties",
   "productName": "Blotties",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "A draw-and-guess party game for desktop and mobile.",
   "private": true,
   "type": "module",

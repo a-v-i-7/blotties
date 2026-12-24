@@ -21,6 +21,8 @@ export interface Handlers {
   onLost(reason: string): void;
   /** Something worth telling the player while they wait to get in. */
   onStatus?(text: string): void;
+  /** The connection moved to a different route mid-game. */
+  onRoute?(route: Session['route']): void;
 }
 
 export const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

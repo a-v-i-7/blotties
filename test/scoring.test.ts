@@ -124,11 +124,13 @@ test('returning before the dead connection is noticed moves the score across', (
   g.draw(); g.guess('p1', 10); g.guess('p2', 20); g.guess('p3', 30); g.next();
   const score = g.of('p1').score, silentSince = g.clock.t;
   g.clock.tick(5000);
-  g.join('p1b', 'c-p1');
+  assert.equal(g.room.join('p1b', { name: 'p1', avatar, clientId: 'c-p1' }), null);
+  assert.equal(g.of('p1b').name, 'p1 2');
   assert.equal(g.of('p1b').score, 0);
   g.clock.tick(3000);
   g.room.leave('p1', 'left', silentSince);
   assert.equal(g.of('p1b').score, score);
+  assert.equal(g.of('p1b').name, 'p1', 'and the name');
   // Two windows on one computer are two players: closing one gives the other nothing.
   g.join('p2b', 'c-p2');
   g.clock.tick(1000);

@@ -6,7 +6,7 @@ import { knock, listen } from '../src/net/relay.ts';
 import type { Link } from '../src/net/relay.ts';
 
 // A tiny MQTT broker that can lose messages, split packets, and record what it saw.
-function broker(loss: () => boolean) {
+function broker(loss: (topic: string) => boolean, delay = 0) {
   const frozen = new Set<any>();
   const wss = new WebSocketServer({ port: 0, handleProtocols: () => 'mqtt' });
   const subs = new Map<any, string[]>(), seen: Buffer[] = [];
@@ -25,8 +25,8 @@ function broker(loss: () => boolean) {
       if (d[0] === 0x30) {
         seen.push(d);
         const topic = b.subarray(2, 2 + b.readUInt16BE(0)).toString();
-        if (loss()) return;
-        for (const [to, list] of subs) if (list.includes(topic) && !frozen.has(to)) { const cut = Math.floor(d.length / 2); to.send(d.subarray(0, cut)); to.send(d.subarray(cut)); }
+        if (loss(topic)) return;
+        for (const [to, list] of subs) if (list.includes(topic) && !frozen.has(to)) { const cut = Math.floor(d.length / 2), go = () => { to.send(d.subarray(0, cut)); to.send(d.subarray(cut)); }; if (delay) setTimeout(go, delay); else go(); }
       }
     });
     ws.on('close', () => subs.delete(ws));
@@ -97,8 +97,9 @@ test('replayed messages cannot break a link, and a crowd of fake players cannot 
   await until(() => heard.length === 25 && got.length === 25, 'warm up');
   const recorded = [...b.seen];
   losing = false;
-  for (let i = 0; i < 1600; i++) first!.send({ pad: 'x'.repeat(12001), i: 100 + i });
-  await until(() => heard.length > 1500, 'long game');
+  for (let i = 0; i < 30; i++) first!.send({ pad: 'x'.repeat(12001), i: 100 + i });
+  await until(() => heard.length === 55, 'long game');
+  await new Promise((r) => setTimeout(r, 1000)); // the host forgets what it knows arrived
   for (const d of recorded) b.replay(d);
   await new Promise((r) => setTimeout(r, 600));
   assert.ok(!closed && guest.open, 'still connected after every old message was replayed');
@@ -111,4 +112,79 @@ test('replayed messages cannot break a link, and a crowd of fake players cannot 
   assert.ok(real, 'a real player still gets in');
   assert.ok(!closed, 'the player already in is not pushed out');
   real.close(); guest.close(); stop();
+});
+
+test('drawing stays quick on a broker that throws away what goes over its limit, even with some losses', async () => {
+  // Like broker.emqx.io: 10 messages a second for each player, and about 80 ms each way.
+  const used = new Map<string, number[]>();
+  let n = 0;
+  const b = broker((topic) => {
+    const who = topic.endsWith('/host') ? 'guest' : 'host';
+    const now = Date.now(), list = (used.get(who) ?? []).filter((t) => now - t < 1000);
+    used.set(who, list);
+    if (list.length >= 10) return true;
+    list.push(now);
+    return ++n % 25 === 0;
+  }, 80);
+  let host: Link | null = null;
+  const stop = listen('busy', (l) => { host = l; }, [b.url()]);
+  const guest = await knock('busy', 8000, [b.url()]).link;
+  assert.ok(guest);
+  const lag: number[] = [], order: number[] = [];
+  guest.ondata = (m: any) => { lag.push(Date.now() - m.at); order.push(m.i); };
+  for (let i = 0; i < 200; i++) { host!.send({ i, at: Date.now(), ops: [{ t: 's', id: 1, c: 1, w: 8, p: Array(16).fill(123.4) }] }); await new Promise((r) => setTimeout(r, 40)); }
+  await until(() => order.length === 200, `everything, got ${order.length}`);
+  assert.deepEqual(order, Array.from({ length: 200 }, (_, i) => i));
+  lag.sort((x, y) => x - y);
+  assert.ok(lag[100] < 500 && lag.at(-1)! < 2500, `median ${lag[100]} ms, worst ${lag.at(-1)} ms`);
+  // An idle link must go quiet instead of confirming confirmations forever.
+  await new Promise((r) => setTimeout(r, 1500));
+  const before = b.seen.length;
+  await new Promise((r) => setTimeout(r, 4000));
+  assert.ok(b.seen.length - before <= 6, `idle link sent ${b.seen.length - before}`);
+  guest.close(); stop();
+});
+
+test('two brokers at once: the faster copy counts, and losing either one mid-game loses nothing', async () => {
+  const slow = broker(() => false, 1500), fast = broker(() => false, 20);
+  let host: Link | null = null, closed = false;
+  const got: number[] = [], back: number[] = [], lag: number[] = [];
+  const urls = [slow.url(), fast.url()], times = { pingMs: 300, pongMs: 4000 };
+  const stop = listen('both', (l) => { host = l; l.ondata = (m: any) => back.push(m.i); l.onclose = () => { closed = true; }; }, urls, times);
+  const guest = await knock('both', 8000, urls, times).link;
+  assert.ok(guest);
+  guest.ondata = (m: any) => { got.push(m.i); lag.push(Date.now() - m.at); };
+  const say = async (from: number, to: number) => { for (let i = from; i < to; i++) { host!.send({ i, at: Date.now() }); guest.send({ i }); await new Promise((r) => setTimeout(r, 50)); } };
+  await say(0, 60);
+  await until(() => got.length === 60 && back.length === 60, 'both ways');
+  assert.ok(Math.max(...lag) < 700, `worst ${Math.max(...lag)} ms, although one broker takes 1500`);
+  await new Promise((r) => setTimeout(r, 1700)); // the slow path is known by now too
+  fast.freeze(); fast.kick();
+  await say(60, 100);
+  await until(() => got.length === 100 && back.length === 100, `carried on, got ${got.length} and ${back.length}`);
+  assert.deepEqual(got, Array.from({ length: 100 }, (_, i) => i));
+  assert.deepEqual(back, got);
+  assert.ok(!closed && guest.open);
+  guest.close(); stop();
+});
+
+test('a hello lost on the fast broker does not leave the game on the slow one', async () => {
+  let deaf = true;
+  const slow = broker(() => false, 900), fast = broker((topic) => deaf && topic.endsWith('/host'), 10), urls = [fast.url(), slow.url()];
+  let host: Link | null = null;
+  const stop = listen('hello', (l) => { host = l; }, urls);
+  const guest = await knock('hello', 9000, urls).link;
+  assert.ok(guest);
+  let lag = 0;
+  guest.ondata = (m: any) => { lag = Date.now() - m.at; };
+  host!.send({ at: Date.now() });
+  await until(() => lag > 0, 'first message');
+  assert.ok(lag > 800, 'on the slow broker so far');
+  deaf = false;
+  guest.send({ hi: 1 });
+  await new Promise((r) => setTimeout(r, 3600));
+  lag = 0; host!.send({ at: Date.now() });
+  await until(() => lag > 0, 'second message');
+  assert.ok(lag < 400, `still slow: ${lag} ms`);
+  guest.close(); stop();
 });

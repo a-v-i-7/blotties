@@ -18,11 +18,17 @@ const ME = 'host';
 /** Connections allowed beyond the seats in the room, for people still looking. */
 const SPARE_LINKS = 10;
 const LOOKING_MS = 30000;
-/** Far more than a fast artist sends in one PING_MS. */
-const MAX_GUEST_MSGS = 600;
+/** A fast artist sends about 130 in one PING_MS, but a phone that was stuck for a minute sends all of that at once. */
+const MAX_GUEST_MSGS = 2500;
 /** A late joiner gets the whole drawing at once, so hosts may send more. */
-const MAX_HOST_MSGS = 3000;
+const MAX_HOST_MSGS = 6000;
+/** Someone who comes back after this much silence takes over their old seat. */
+const GHOST_MS = 8000;
+/** The host says something every PING_MS. Players give up on a silent line sooner than hosts do, because they get back in by themselves. */
+const GUEST_SILENCE_MS = 30000;
 const OPTIONS = { debug: 0, config: { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] } };
+/** When to try again for a direct connection after getting in through the relay. */
+const UPGRADE_AFTER = [500, 12000, 40000, 120000];
 const NO_INTERNET = "Couldn't reach the matchmaking service. Check your internet connection.";
 
 class NetError extends Error {
@@ -50,6 +56,9 @@ function directLink(conn: DataConnection): Link {
   conn.on('error', () => link.onclose?.());
   return link;
 }
+
+/** How a player moves from the relay to a direct connection: `move` opens the new line, `moving` is the last word on the old one. */
+type Move = { t: 'move'; key: string } | { t: 'moving' };
 
 type Found = { link: Link; players: number; max: number };
 /** Null means nobody is hosting there. 'blocked' means someone is, but we can't get through. 'norelay' means our own network blocks the relay too. */
@@ -96,7 +105,7 @@ async function reach(peer: Peer | null, target: string, o: { direct: number; rel
 
 async function host(peerId: string, code: string, isPublic: boolean, lang: Lang, profile: Profile, h: Handlers): Promise<Session> {
   const peer = await openPeer(peerId);
-  const guests = new Map<string, { link: Link; since: number; seen: number; joined: boolean; sent: number }>();
+  const guests = new Map<string, { link: Link; since: number; seen: number; joined: boolean; sent: number; key: string; who?: string; moving?: () => void }>();
   let opening = 0;
   let closed = false;
 
@@ -114,22 +123,57 @@ async function host(peerId: string, code: string, isPublic: boolean, lang: Lang,
   };
   const room = new Room({ code, isPublic, settings: { lang }, hostId: ME, send: sendTo, onDrop: drop });
 
+  /** A player who came in through the relay has a direct connection now. Both sides finish the old line before using what came on the new one. */
+  const move = (key: unknown, link: Link) => {
+    for (const [id, g] of guests) {
+      if (g.key !== key || !g.joined || g.link.route !== 'relay' || g.moving) continue;
+      const old = g.link, hear = old.ondata!, early: unknown[] = [];
+      link.ondata = (m) => { if (early.length < MAX_GUEST_MSGS) early.push(m); };
+      link.onclose = () => drop(id);
+      old.onclose = () => drop(id);
+      g.moving = () => {
+        g.moving = undefined;
+        old.onclose = null;
+        setTimeout(() => old.close(), 3000);
+        link.ondata = hear;
+        for (const m of early) hear(m);
+      };
+      old.send({ t: 'moved' });
+      g.link = link;
+      return true;
+    }
+    return false;
+  };
+
   const accept = (link: Link) => {
     if (closed || guests.size >= room.settings.maxPlayers + SPARE_LINKS) return link.close();
     // Never use an id the other side chose: it could name the host or another player.
     const id = crypto.randomUUID();
-    guests.set(id, { link, since: Date.now(), seen: Date.now(), joined: false, sent: 0 });
-    link.ondata = (raw) => {
-      const g = guests.get(id), m = raw as ClientMsg;
+    guests.set(id, { link, since: Date.now(), seen: Date.now(), joined: false, sent: 0, key: crypto.randomUUID() });
+    const hear = (raw: unknown) => {
+      const g = guests.get(id), m = raw as ClientMsg | Move;
       if (!g || !m || typeof m !== 'object') return;
       g.seen = Date.now();
       if (++g.sent > MAX_GUEST_MSGS) return drop(id);
+      if (m.t === 'move') {
+        if (g.joined || link.route !== 'direct') return;
+        guests.delete(id);
+        if (!move(m.key, link)) link.close();
+        return;
+      }
+      if (m.t === 'moving') return g.moving?.();
       if (m.t === 'hello') {
         if (g.joined) return;
+        const who = String(m.clientId), now = Date.now();
+        // Their connection died and they are back before we noticed. Once they are in, the old seat goes and its score moves over.
+        const ghost = [...guests].find(([, o]) => o.joined && o.who === who && now - o.seen > GHOST_MS)?.[0];
+        if (ghost && room.size >= room.settings.maxPlayers) drop(ghost);
         const err = room.join(id, m);
-        if (err) { sendTo(id, { t: 'bye', reason: err }); drop(id); } else g.joined = true;
+        g.who = who;
+        if (err) { sendTo(id, { t: 'bye', reason: err }); drop(id); } else { g.joined = true; if (ghost) drop(ghost); if (link.route === 'relay') link.send({ t: 'door', key: g.key }); }
       } else if (m.t !== 'ping' && g.joined) room.handle(id, m);
     };
+    link.ondata = hear;
     link.onclose = () => drop(id);
     link.send({ t: 'info', players: room.size, max: room.settings.maxPlayers } satisfies ServerMsg);
   };
@@ -195,38 +239,75 @@ async function forRoom(profile: Profile, target: string): Promise<Profile> {
   return { ...profile, clientId: Array.from(hash.subarray(0, 16), (b) => b.toString(16).padStart(2, '0')).join('') };
 }
 
-function guest(peer: Peer | null, { link }: Found, profile: Profile, h: Handlers): Session {
+function guest(peer: Peer | null, target: string, { link }: Found, profile: Profile, h: Handlers): Session {
   let over = false, seen = Date.now(), lastBeat = seen, got = 0;
   const finish = (reason: string | null) => {
     if (over) return;
     over = true;
     clearInterval(beat);
+    for (const t of timers) clearTimeout(t);
     removeEventListener('pagehide', close);
     link.close();
     setTimeout(() => peer?.destroy(), 200);
     if (reason) h.onLost(reason);
   };
   const close = () => finish(null);
-  link.ondata = (raw) => {
+  const timers: ReturnType<typeof setTimeout>[] = [];
+
+  /** The relay is slower than a direct connection, so keep trying for one and switch to it without missing anything. */
+  const upgrade = async (key: string) => {
+    if (over || !peer || peer.destroyed || link.route === 'direct') return;
+    if (peer.disconnected) peer.reconnect();
+    const found = await probeDirect(peer, target, 20000);
+    if (!isFound(found)) return;
+    if (over || (link.route as string) === 'direct') return found.link.close();
+    const old = link, early: unknown[] = [];
+    link = found.link;
+    link.ondata = (m) => { early.push(m); };
+    link.onclose = lost;
+    moved = () => {
+      moved = () => {};
+      old.onclose = null;
+      setTimeout(() => old.close(), 3000);
+      link.ondata = hear;
+      for (const m of early) hear(m);
+      h.onRoute?.('direct');
+    };
+    link.send({ t: 'move', key } satisfies Move);
+    old.send({ t: 'moving' } satisfies Move);
+  };
+  let moved = () => {}, asked = false;
+  const lost = () => finish('Lost the connection to the host.');
+
+  const hear = (raw: unknown) => {
     if (over) return;
     seen = Date.now();
     if (++got > MAX_HOST_MSGS) return finish('That room was sending too much, so Blotties left it.');
+    const side = raw as { t?: unknown; key?: unknown } | null;
+    if (side?.t === 'door' && typeof side.key === 'string' && !asked) {
+      asked = true;
+      const { key } = side as { key: string };
+      for (const ms of UPGRADE_AFTER) timers.push(setTimeout(() => void upgrade(key), ms));
+      return;
+    }
+    if (side?.t === 'moved') return moved();
     const m = cleanServerMsg(raw);
     if (!m) return;
     if (m.t === 'bye') finish(m.reason); else if (m.t !== 'ping') h.onMessage(m);
   };
-  link.onclose = () => finish('Lost the connection to the host.');
+  link.ondata = hear;
+  link.onclose = lost;
   const beat = setInterval(() => {
     const now = Date.now();
     if (now - lastBeat > PING_MS * 3) seen = now;
     lastBeat = now;
     got = 0;
-    if (now - seen > SILENCE_MS) return finish('Lost the connection to the host.');
+    if (now - seen > GUEST_SILENCE_MS) return finish('Lost the connection to the host.');
     link.send({ t: 'ping' } satisfies ClientMsg);
   }, PING_MS);
   addEventListener('pagehide', close);
   link.send({ t: 'hello', ...profile } satisfies ClientMsg);
-  return { hosting: false, route: link.route, close, send: (m) => link.send(m) };
+  return { hosting: false, get route() { return link.route; }, close, send: (m) => link.send(m) };
 }
 
 async function quick(lang: Lang, profile: Profile, h: Handlers): Promise<Session> {
@@ -236,7 +317,10 @@ async function quick(lang: Lang, profile: Profile, h: Handlers): Promise<Session
     const found = await Promise.all(slots.map((s) => reach(peer, publicPeer(lang, s), { direct: 4000, relay: 7000 })));
     const open = found.filter(isFound).filter((f) => f.players < f.max).sort((a, b) => b.players - a.players);
     for (const f of found) if (isFound(f) && f !== open[0]) f.link.close();
-    if (open[0]) return guest(peer, open[0], await forRoom(profile, publicPeer(lang, found.indexOf(open[0]))), h);
+    if (open[0]) {
+      const target = publicPeer(lang, found.indexOf(open[0]));
+      return guest(peer, target, open[0], await forRoom(profile, target), h);
+    }
     peer.destroy();
     // Nobody is waiting, so open a public room at the first free address.
     for (const s of slots) {
@@ -263,7 +347,7 @@ export async function connectP2P(intent: Intent, profile: Profile, h: Handlers):
     direct: 4000, relay: 40000, checkRelayIfMissing: true, onSlow: () => h.onStatus?.('Taking another route to the host'),
   });
   clearTimeout(slow);
-  if (isFound(found)) return guest(peer, found, await forRoom(profile, roomPeer(intent.code)), h);
+  if (isFound(found)) return guest(peer, roomPeer(intent.code), found, await forRoom(profile, roomPeer(intent.code)), h);
   peer?.destroy();
   throw new Error(!found ? `No room found with the code ${intent.code}.`
     : found === 'norelay' ? (peer ? 'This network is blocking Blotties. Turn off any VPN, ad blocker or private DNS, or try another network. Settings has a connection check.' : NO_INTERNET)

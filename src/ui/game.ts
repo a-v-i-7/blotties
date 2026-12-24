@@ -33,6 +33,9 @@ class Game {
   private intent: Intent | null = null;
   private attempt = 0;
   private seq = 0;
+  /** When the current connection began, and how often in a row it had to be made again. */
+  private since = 0;
+  private returns = 0;
   private points = 0;
   private fills = 0;
   private undos = 0;
@@ -65,6 +68,7 @@ class Game {
       onMessage: (m) => { if (current()) this.receive(m); },
       onLost: (reason) => { if (current()) this.lost(reason); },
       onStatus: (text) => { if (current() && this.screen === 'connecting') { this.connecting = text; this.changed(); } },
+      onRoute: (route) => { if (current()) { this.route = route; this.changed(); } },
     };
     const { name, avatar, clientId, server } = this.prefs;
     const profile = { name, avatar, clientId };
@@ -76,6 +80,7 @@ class Game {
       this.session = s;
       this.hosting = s.hosting;
       this.route = s.route;
+      this.since = Date.now();
       this.changed();
     } catch (e) {
       if (current()) this.home(e instanceof Error ? e.message : 'Something went wrong while connecting.');
@@ -94,7 +99,7 @@ class Game {
     this.route = 'offline';
   }
 
-  leave() { this.attempt++; this.session?.close(); this.home(''); }
+  leave() { this.attempt++; this.returns = 0; this.session?.close(); this.home(''); }
 
   private home(error: string) {
     this.reset();
@@ -105,8 +110,12 @@ class Game {
 
   private lost(reason: string) {
     const again = this.intent?.mode === 'quick' && /^(Lost|The host)/.test(reason);
+    // The room is most likely still there, and it remembers the score of anyone who comes back.
+    const back = this.intent?.mode === 'join' && !this.prefs.server && /^Lost/.test(reason);
+    if (Date.now() - this.since > 60000) this.returns = 0;
     this.session = null;
     if (again) void this.enter(this.intent!, 'The host left. Finding another room');
+    else if (back && this.returns++ < 4) void this.enter(this.intent!, 'Connection dropped. Getting you back in');
     else this.home(reason);
   }
 
