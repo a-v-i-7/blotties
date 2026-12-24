@@ -97,6 +97,7 @@ node scripts/playtest.mjs relay        # with every direct connection blocked
 node scripts/route-test.mjs            # switch from the relay to a direct connection mid-drawing
 node scripts/three-test.mjs            # three players on the relay, and one drops out and comes back
 node scripts/host-check-test.mjs       # the advice on who should host, on four kinds of network
+node scripts/eight-test.mjs wifi       # eight players on one network; also: isolated, mixed
 node scripts/bots-test.mjs             # play the bots offline
 node scripts/doodle-sheet.mjs          # see everything the bots can draw
 node scripts/attack-test.mjs           # try to take over someone's room
