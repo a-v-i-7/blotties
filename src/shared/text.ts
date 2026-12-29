@@ -51,5 +51,5 @@ export function parseCustomWords(raw: string): string[] {
 }
 
 export function cleanName(raw: unknown): string {
-  return String(raw ?? '').replace(/[\p{C}]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 20);
+  return (typeof raw === 'string' ? raw : '').replace(/[\p{C}]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 20);
 }

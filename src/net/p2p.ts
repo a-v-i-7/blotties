@@ -1,13 +1,14 @@
 import Peer from 'peerjs';
 import type { DataConnection } from 'peerjs';
 import { cleanServerMsg } from '../shared/clean.ts';
+import { PROTO } from '../shared/types.ts';
 import { Room } from '../shared/engine.ts';
 import type { ClientMsg, Lang, ServerMsg } from '../shared/types.ts';
 import { STUN, checkNat } from './nat.ts';
 import type { Nat } from './nat.ts';
 import { BROKERS, canReach, knock, listen, onNetworkChange } from './relay.ts';
 import type { Link } from './relay.ts';
-import { PING_MS, SILENCE_MS, makeCode } from './session.ts';
+import { PING_MS, SILENCE_MS, forRoom, makeCode } from './session.ts';
 import type { Handlers, Intent, Profile, Session } from './session.ts';
 
 // Players connect straight to whoever opened the room, introduced by the PeerJS broker.
@@ -166,7 +167,7 @@ async function host(peerId: string, code: string, isPublic: boolean, lang: Lang,
       if (m.t === 'moving') return g.moving?.();
       if (m.t === 'hello') {
         if (g.joined) return;
-        const who = String(m.clientId), now = Date.now();
+        const who = typeof m.clientId === 'string' ? m.clientId : '', now = Date.now();
         // Their connection died and they are back before we noticed. Once they are in, the old seat goes and its score moves over.
         const ghost = [...guests].find(([, o]) => o.joined && o.who === who && now - o.seen > GHOST_MS)?.[0];
         if (ghost && room.size >= room.settings.maxPlayers) drop(ghost);
@@ -231,14 +232,8 @@ async function host(peerId: string, code: string, isPublic: boolean, lang: Lang,
     setTimeout(() => { peer.destroy(); stopRelay(); }, 500);
   };
   addEventListener('pagehide', close);
-  room.join(ME, profile);
+  room.join(ME, { ...profile, v: PROTO });
   return { hosting: true, route: 'host', send: (m) => room.handle(ME, m), close };
-}
-
-/** A different id for every room, so hosts can't recognise someone from another room or pass themselves off as them. */
-async function forRoom(profile: Profile, target: string): Promise<Profile> {
-  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${profile.clientId}|${target}`)));
-  return { ...profile, clientId: Array.from(hash.subarray(0, 16), (b) => b.toString(16).padStart(2, '0')).join('') };
 }
 
 function guest(peer: Peer | null, target: string, { link }: Found, profile: Profile, h: Handlers): Session {
@@ -308,7 +303,7 @@ function guest(peer: Peer | null, target: string, { link }: Found, profile: Prof
     link.send({ t: 'ping' } satisfies ClientMsg);
   }, PING_MS);
   addEventListener('pagehide', close);
-  link.send({ t: 'hello', ...profile } satisfies ClientMsg);
+  link.send({ t: 'hello', ...profile, v: PROTO } satisfies ClientMsg);
   return { hosting: false, get route() { return link.route; }, close, send: (m) => link.send(m) };
 }
 

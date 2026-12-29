@@ -14,6 +14,8 @@ const P = {
   down: 'M7 3v11l5 8c2 0 3-2 2-5l-1-3h7L18 3ZM3 3h4v11H3Z',
   close: 'M5 5l14 14M19 5 5 19', send: 'M3 11 21 3l-7 18-3-8Z', save: 'M12 3v12M7 11l5 5 5-5M4 20h16',
   copy: 'M9 9h11v11H9ZM5 15H4V4h11v1', check: 'm4 12 6 6L20 6',
+  star: 'm12 3 2.7 5.6 6.1.8-4.5 4.2 1.2 6-5.5-3-5.5 3 1.2-6L3.200 9.400l6.100-.8Z',
+  chat: 'M4 5h16v11H10l-5 4v-4H4Z',
 } as const;
 export type IconName = keyof typeof P;
 export const Icon = ({ n, size = 22 }: { n: IconName; size?: number }) => (

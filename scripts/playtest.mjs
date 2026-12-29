@@ -84,7 +84,7 @@ try {
   await ann.getByText('hi <b>all</b>').waitFor();
   await ann.waitForTimeout(500);
   await ann.shot('2-lobby'); 
-  await ann.getByRole('button', { name: 'Start game' }).click();
+  await ann.getByRole('button', { name: 'Start Draw and Guess' }).click();
   log('started');
 
   // Turn 1: Ann draws, Cal arrives late on a phone and must see the same picture.
@@ -136,7 +136,7 @@ try {
   }
   await ann.locator('.podium').waitFor({ timeout: 12000 }); await ann.waitForTimeout(400);
   await ann.shot('7-podium'); await cal.shot('7-podium-phone'); log('podium');
-  await ann.getByRole('button', { name: 'Start game' }).waitFor({ timeout: 20000 });
+  await ann.getByRole('button', { name: 'Start Draw and Guess' }).waitFor({ timeout: 20000 });
   await cal.shot('8-lobby-phone'); await noOverflow(cal, 'lobby');
 
   // The owner bans Cal, then leaves.
@@ -147,7 +147,7 @@ try {
   await cal.getByText('You were banned from this room.').waitFor({ timeout: 20000 });
   await ann.getByRole('button', { name: 'Leave', exact: true }).click(); await ann.locator('.btn.danger').click();
   if (mode !== 'server') await bob.getByText('The host closed the room.').waitFor({ timeout: 15000 });
-  else { await bob.getByText('Waiting for a second player').waitFor(); await bob.getByRole('button', { name: 'Leave', exact: true }).click(); await bob.locator('.btn.danger').click(); }
+  else { await bob.getByText('needs 1 more player').waitFor(); await bob.getByRole('button', { name: 'Leave', exact: true }).click(); await bob.locator('.btn.danger').click(); }
   await cal.getByLabel('Room code').fill('ZZZZZ9'); await cal.getByRole('button', { name: 'Join' }).click();
   await cal.getByText('No room found with the code ZZZZZ9.').waitFor({ timeout: 40000 }); log('ban, leave and bad code handled');
 

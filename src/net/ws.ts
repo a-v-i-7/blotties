@@ -1,9 +1,11 @@
 import { cleanServerMsg } from '../shared/clean.ts';
-import { PING_MS, SILENCE_MS } from './session.ts';
+import { PROTO } from '../shared/types.ts';
+import { PING_MS, SILENCE_MS, forRoom } from './session.ts';
 import type { Handlers, Intent, Profile, Session } from './session.ts';
 
 /** Plays through a self-hosted Blotties server instead of directly between players. */
-export function connectWS(url: string, intent: Intent, profile: Profile, h: Handlers): Promise<Session> {
+export async function connectWS(url: string, intent: Intent, me: Profile, h: Handlers): Promise<Session> {
+  const profile = await forRoom(me, url);
   return new Promise((resolve, reject) => {
     let ws: WebSocket;
     try { ws = new WebSocket(url); } catch { return reject(new Error("That server address doesn't look right. Check it in Settings.")); }
@@ -18,7 +20,7 @@ export function connectWS(url: string, intent: Intent, profile: Profile, h: Hand
       if (!live) reject(new Error(reason ?? 'Cancelled')); else if (reason) h.onLost(reason);
     };
     const timer = setTimeout(() => finish("The server didn't answer."), 15000);
-    ws.onopen = () => ws.send(JSON.stringify({ t: 'enter', intent, hello: { t: 'hello', ...profile } }));
+    ws.onopen = () => ws.send(JSON.stringify({ t: 'enter', intent, hello: { t: 'hello', ...profile, v: PROTO } }));
     ws.onmessage = (e) => {
       if (over) return;
       seen = Date.now();

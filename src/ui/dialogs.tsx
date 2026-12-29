@@ -20,16 +20,36 @@ export function Dialog({ title, close, children }: { title: string; close: () =>
   );
 }
 
+const Rules = ({ name, open, children }: { name: string; open?: boolean; children: ReactNode }) => <details className="howto" open={open} name="howto"><summary>{name}</summary><ul className="help">{children}</ul></details>;
+
 export function Help({ close }: { close: () => void }) {
   return (
     <Dialog title="How to play" close={close}>
-      <ul className="help">
+      <Rules name="Draw and Guess" open>
         <li><b>Drawing.</b> When it's your turn, pick a word and draw it. No letters or numbers.</li>
         <li><b>Guessing.</b> Type guesses in the chat. A right guess earns 60 points, up to 240 more for speed, and 50, 30 or 15 for being 1st, 2nd or 3rd. Wrong guesses cost nothing.</li>
         <li><b>Scoring.</b> The artist earns a bit more than the average guesser, and misses count as 0. If everyone gets it, the artist earns 50 more. With two players you are a team and earn the same.</li>
         <li><b>Hints.</b> Letters appear above the drawing as time runs down.</li>
         <li><b>After you guess.</b> Your chat is only seen by others who know the word, so you can't spoil it.</li>
-        <li><b>Trouble.</b> Tap a player to mute them or vote to kick them out.</li>
+      </Rules>
+      <Rules name="Letter Dash">
+        <li><b>Writing.</b> Everyone gets the same letter. Write a name, a place, an animal and a thing that start with it.</li>
+        <li><b>Checking.</b> All answers are shown, one box at a time. Tap No if one is wrong. If more than half of the others say No, it is out.</li>
+        <li><b>Scoring.</b> 10 points if nobody else wrote it, 5 if someone did, 0 for empty or wrong.</li>
+      </Rules>
+      <Rules name="Blot Housie">
+        <li><b>Playing.</b> Numbers from 1 to 90 are called. Tap them on your ticket.</li>
+        <li><b>Claiming.</b> Early five, each line, and full house win points. Claim before the next number is called. If two people claim together, they share.</li>
+        <li><b>Wrong claims</b> cost nothing, but you have to wait for the next number to try again.</li>
+      </Rules>
+      <Rules name="Chit Box">
+        <li><b>Chits.</b> The app deals the secret chits and you play out loud, in one room or on a call. Hold your chit to look, let go to hide it.</li>
+        <li><b>Raja Mantri Chor Sipahi, Thirudan Police.</b> The Mantri or Police must say who the Chor or Thirudan is. A wrong guess gives that player's points away.</li>
+        <li><b>Dumb Charades.</b> Act out the film for your own team. 10 points if they get it in time.</li>
+        <li><b>Find the Spy.</b> Everyone but the spy knows the place. Ask questions, then vote. Catching the spy gives 10 points each. A spy who gets away earns 30.</li>
+        <li><b>One phone.</b> Each chit opens only once. If the wrong person opened yours, ask for a new deal. If a screen reader is on, use earphones.</li>
+      </Rules>
+      <ul className="help"><li><b>Trouble?</b> Tap a player to mute them or vote to kick them out.</li>
       </ul>
     </Dialog>
   );

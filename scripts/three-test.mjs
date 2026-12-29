@@ -42,7 +42,7 @@ try {
   await host.getByRole('button', { name: 'Create a private room' }).click();
   const room = await host.locator('.invite output').textContent({ timeout: 25000 });
   await enter(gus, room); await gus.getByText('Waiting for Hana').waitFor({ timeout: 40000 }); log('Gus joined');
-  await host.getByRole('button', { name: 'Start game' }).click();
+  await host.getByRole('button', { name: 'Start Draw and Guess' }).click();
   await host.locator('.choices button').first().click();
   const word = (await host.locator('.known span').textContent()).replace(' + ', ' ');
   await gus.locator('#chat').fill(word); await gus.keyboard.press('Enter');

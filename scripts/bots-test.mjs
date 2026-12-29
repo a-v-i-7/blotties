@@ -23,9 +23,10 @@ try {
   await page.getByRole('button', { name: 'Practice with bots' }).tap();
   await page.getByRole('heading', { name: 'Practice with bots' }).waitFor();
   assert.equal(await page.locator('.gang li').count(), 4);
+  await page.getByText('Change', { exact: true }).tap();
   await page.getByLabel('Drawing time').selectOption('30');
   await page.screenshot({ path: 'shots/bots-lobby.png' });
-  await page.getByRole('button', { name: 'Start game' }).tap();
+  await page.getByRole('button', { name: 'Start Draw and Guess' }).tap();
   await page.locator('.choices button').first().tap();
   const b = await page.locator('canvas').boundingBox();
   await page.mouse.move(b.x + 60, b.y + 60); await page.mouse.down(); await page.mouse.move(b.x + 200, b.y + 160, { steps: 8 }); await page.mouse.up();

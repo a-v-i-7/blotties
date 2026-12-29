@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { isLetter } from '../shared/text.ts';
 import type { StateView } from '../shared/types.ts';
 import { moves, ordinal, ranks, started, verdict } from '../shared/rank.ts';
@@ -9,18 +9,11 @@ import type { Pen } from './Board.tsx';
 import { Chat } from './Chat.tsx';
 import { Icon } from './icons.tsx';
 import { Players } from './Players.tsx';
+import { Podium } from './Scores.tsx';
+import { Ruler } from './Ruler.tsx';
 import { renderToImage } from './paint.ts';
 import { saveImage } from './platform.ts';
-import { play } from './sound.ts';
 import type { Panel } from './App.tsx';
-
-export function useSeconds(): number {
-  const { deadline } = useGame();
-  const read = () => (deadline === null ? 0 : Math.max(0, Math.ceil((deadline - performance.now()) / 1000)));
-  const [, tick] = useState(0);
-  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 200); return () => clearInterval(t); }, []);
-  return read();
-}
 
 const countLetters = (w: string) => w.split(' ').map((p) => [...p].filter((c) => c === '_' || isLetter(c)).length).join(' ');
 
@@ -35,20 +28,6 @@ function Word({ s }: { s: StateView }) {
         <span key={i} className="chunk">{[...part].map((c, j) => c === '_' ? <b key={j} /> : <b key={j} className={isLetter(c) ? 'hint' : 'mark'}>{c}</b>)}</span>
       ))}
       <small>{countLetters(s.word.replace('+', ' '))}</small>
-    </div>
-  );
-}
-
-/** The turn timer, drawn as the desk ruler along the top of the page. */
-function Ruler({ s }: { s: StateView }) {
-  const { deadline } = useGame();
-  const secs = useSeconds();
-  const left = deadline === null || !s.msTotal ? 0 : Math.max(0, Math.min(1, (deadline - performance.now()) / s.msTotal));
-  const hurry = s.phase === 'drawing' && secs <= 10;
-  useEffect(() => { if (hurry && secs > 0) play('tick'); }, [hurry, secs]);
-  return (
-    <div className={`ruler ${hurry ? 'hurry' : ''}`} role="timer" aria-label={`${secs} seconds left`}>
-      <div className="fillbar" style={{ transform: `scaleX(${left})` }} /><div className="ticks" /><b>{secs}</b>
     </div>
   );
 }
@@ -90,14 +69,10 @@ function Overlay({ s }: { s: StateView }) {
     );
   }
   if (s.phase === 'gameover') {
-    const list = [...s.players].sort((a, b) => b.score - a.score);
-    const place = (score: number) => 1 + list.filter((p) => p.score > score).length;
-    const top = list.slice(0, 3);
     return (
       <div className="overlay final">
         <h2>{verdict(s.players)}</h2>
-        <ol className="podium">{[top[1], top[0], top[2]].map((p) => p && <li key={p.id} className={`p${place(p.score)}`}><Blot a={p.avatar} /><b>{p.name}</b><span>{ordinal(place(p.score))}<small>{p.score}</small></span></li>)}</ol>
-        {list.length > 3 && <ol className="rest">{list.slice(3).map((p) => <li key={p.id} className={p.id === s.you ? 'me' : ''}><em>{place(p.score)}</em><Blot a={p.avatar} size={26} /><span>{p.name}</span><small>{p.score}</small></li>)}</ol>}
+        <Podium players={s.players} you={s.you} />
         {g.gallery.length > 0 && <div className="gallery">{g.gallery.map((x) => (
           <button key={x.key} title="Save this drawing" onClick={() => saveImage(renderToImage(x.ops, 1.5), x.word)}><img src={x.img} alt={`${x.word}, drawn by ${x.by}`} /><b>{x.word}</b><small>by {x.by}</small></button>
         ))}</div>}
@@ -129,7 +104,7 @@ export function Table({ open }: { open: (p: Panel) => void }) {
       </header>
       <Players />
       <div className="stage"><div className="sheet">
-        <Ruler s={s} />
+        <Ruler deadline={g.deadline} total={s.msTotal} hurry={s.phase === 'drawing'} />
         <div className="page">
           <Canvas pen={pen} active={drawing} />
           {s.phase === 'drawing' && !mine && <div className="votes">

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { ChatMsg, ClientMsg, DrawOp, ServerMsg, StateView } from '../shared/types.ts';
+import type { Act, ChatMsg, ClientMsg, DrawOp, PlayView, ServerMsg, StateView } from '../shared/types.ts';
 import type { Handlers, Intent, Session } from '../net/session.ts';
 import { loadPrefs, savePrefs } from './prefs.ts';
 import type { Prefs } from './prefs.ts';
@@ -134,6 +134,7 @@ class Game {
   private clearOps() { this.ops = []; this.points = this.fills = this.undos = 0; }
 
   send(m: ClientMsg) { this.session?.send(m); }
+  act(a: Act) { this.send({ t: 'act', a }); }
 
   clearError() { this.error = ''; this.changed(); }
 
@@ -208,11 +209,21 @@ class Game {
       }
       if (s.phase === 'gameover') play('win');
     }
+    if (s.play) this.onPlay(s.play, prev?.play ?? null);
     if (prev && s.players.length !== prev.players.length) play(s.players.length > prev.players.length ? 'join' : 'leave');
     this.state = s;
     this.deadline = s.msLeft === null ? null : performance.now() + s.msLeft;
     this.screen = 'room';
     this.changed();
+  }
+
+  /** A sound when the game moves on, so people can look away from the screen. */
+  private onPlay(v: PlayView, was: PlayView | null) {
+    if (v.game === 'housie' && was?.game === 'housie' && v.called.length > was.called.length) play('number');
+    if (was?.game === v.game && was.step === v.step) return;
+    if (v.step === 'over') play('win');
+    else if (v.step === 'write' || v.step === 'peek' || v.step === 'vote') play('turn');
+    else if (v.step === 'lock' || v.step === 'result') play('end');
   }
 }
 

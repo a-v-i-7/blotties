@@ -1,6 +1,6 @@
 # Blotties
 
-One of you draws. Everyone else races to guess. A free draw-and-guess party game for desktop and Android, with no ads and no accounts.
+Party games for the whole room: draw and guess, Raja Mantri Chor Sipahi, tambola, Name Place Animal Thing and more. Free, for desktop and Android, with no ads and no accounts.
 
 ![Drawing in Blotties on a desktop](docs/desktop.png)
 
@@ -25,11 +25,31 @@ The Intel Mac version is built with every release, but nobody has tried it on an
 
 There is no iPhone download, because Apple only allows installs through its own store.
 
+## The games
+
+Open a private room, and the owner picks what to play. Anyone else can tap a game to ask for it. The room keeps a table of who won what until it closes.
+
+![Picking a game, a secret chit, Letter Dash and Blot Housie](docs/games.png)
+
+| Game | Players | How it goes |
+| --- | --- | --- |
+| **Draw and Guess** | 2 to 20 | One draws, the rest guess. Draw everyday words, your own words, or Indian films. |
+| **Letter Dash** | 2 to 20 | Name, Place, Animal, Thing. One letter, four boxes, one clock. |
+| **Blot Housie** | 2 to 20 | Tambola with tickets on your phones. Early five, three lines and full house. |
+| **Chit Box** | 2 to 20 | The app deals secret chits, and you play out loud in the same room or on a call. |
+
+Chit Box has five games in it: **Raja Mantri Chor Sipahi** and **Thirudan Police** (3 to 10 players), **Dumb Charades** (4 to 20, in two teams), **Find the Spy** (3 to 12), and **Make your own**, where you type the chits. The points in the first two can be changed.
+
+You can play Chit Box in two ways: everyone looks at their own phone, or you **pass one phone around**. One phone needs no room and no internet, and starts from the home screen. A chit shows its words only while you hold it down, and opens only once. The phone lists which chits have been opened, so if someone looked at yours, you can ask for a new deal.
+
+Everyone needs version 1.1 for the new games. Friends on 1.0 can still join the room, chat, and play Draw and Guess.
+
 ## What's in it
 
-- Public games with anyone, or private rooms for 2 to 20 players with a 6-letter code
+- Public drawing games with anyone, or private rooms for 2 to 20 players with a 6-letter code
 - Practice against three bots, with no internet needed
-- Room settings: drawing time, rounds, word choices, letter hints, player limit
+- 341 Indian film names in Hindi, Tamil, Telugu, Malayalam, Kannada, Bengali and Marathi, for drawing and for charades
+- Drawing settings: drawing time, rounds, word choices, letter hints, player limit
 - Normal, hidden and combination word modes, plus your own word lists
 - Words in English, Spanish, French, German, Portuguese and Italian
 - Brush, eraser, fill, undo, clear, 24 colours, two-colour mouse drawing, pen pressure, and shortcuts you can change
@@ -40,6 +60,8 @@ There is no iPhone download, because Apple only allows installs through its own 
 
 ## Scoring
 
+### Draw and Guess
+
 - **Guessing:** 60 points, plus up to 240 for speed (240 × the share of the turn that is left), plus 50, 30 or 15 for being the 1st, 2nd or 3rd to get it. Wrong guesses cost nothing.
 - **Drawing:** 1.25 × the average of what the guessers earned, where a miss counts as 0, plus 50 if everyone gets it. If nobody guesses, or the artist leaves, the artist gets nothing.
 - **Two players:** you are a team, so the artist earns the same as the guesser.
@@ -48,6 +70,14 @@ There is no iPhone download, because Apple only allows installs through its own 
 - **Winning:** the highest total after the last round. Equal scores share the place.
 
 Points are rounded to the nearest 5. Every word mode scores the same.
+
+### The other games
+
+- **Letter Dash:** 10 points for an answer nobody else wrote, 5 for one that someone else wrote too, 0 for an empty or wrong one. An answer is out if more than half of the other players say No.
+- **Blot Housie:** early five 30, each line 40, full house 100. Everyone who claims before the next number shares the prize. A wrong claim costs nothing, but you wait for the next number. You can still get a ticket until the 11th number is called. If you came in after the start and leave, that ticket is gone.
+- **Raja Mantri Chor Sipahi, Thirudan Police:** each chit is worth its points. If the Mantri or Police accuses the wrong person, their points go to the one who got away.
+- **Dumb Charades:** 10 points for the team when they get the film.
+- **Find the Spy:** 10 points for everyone else if the spy is caught, 30 for the spy if not. A tied vote lets the spy go.
 
 ## How players connect
 
@@ -99,6 +129,9 @@ node scripts/three-test.mjs            # three players on the relay, and one dro
 node scripts/host-check-test.mjs       # the advice on who should host, on four kinds of network
 node scripts/eight-test.mjs wifi       # eight players on one network; also: isolated, mixed
 node scripts/bots-test.mjs             # play the bots offline
+node scripts/games-test.mjs            # play the other games on four screens; NET=p2p hosts the room in a browser
+node scripts/local-test.mjs            # pass one phone around, and try to see a chit twice
+node scripts/old-app-test.mjs          # 1.0.3 and this version in the same room
 node scripts/doodle-sheet.mjs          # see everything the bots can draw
 node scripts/attack-test.mjs           # try to take over someone's room
 npm run android:test                   # build the app and play it on two virtual Android phones
@@ -107,8 +140,8 @@ npm run android:four                   # four devices, three rounds: two virtual
 
 `android:test` needs JDK 21, and an Android SDK with platform 37, build-tools 36, the emulator and the `android-34` `google_apis` `x86_64` image. Set `JAVA_HOME` and `ANDROID_HOME`, or put them in `~/AndroidTools` as `jdk-21` and `sdk`. On Windows, run it from Git Bash.
 
-The rules live in `src/shared/engine.ts` and run unchanged on a player's device or on the server. Pushing a tag such as `v1.0.1` builds every app and publishes a release.
+The room is in `src/shared/engine.ts` and each game's rules are in `src/shared/games/`. They run unchanged on a player's device or on the server. Pushing a tag such as `v1.0.1` builds every app and publishes a release.
 
 ## Credits
 
-Code is under the [MIT licence](LICENSE). The typefaces are Bagel Fat One and Figtree, both under the SIL Open Font License. Blotties is an independent game and is not connected to any other drawing game.
+Code is under the [MIT licence](LICENSE). The typefaces are Bagel Fat One and Figtree, both under the SIL Open Font License. Film names come from [Wikidata](https://www.wikidata.org) (CC0). Blotties is an independent game and is not connected to any other drawing game.

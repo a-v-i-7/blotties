@@ -1,0 +1,27 @@
+/** Answers the computer players know, for each letter: Name, Place, Animal, Thing. */
+const RAW: Record<string, [string, string, string, string]> = {
+  A: ['Asha, Arjun, Anita, Alex, Amit', 'Agra, Assam, Australia, Amritsar, Athens', 'Ant, Alligator, Antelope, Ape, Armadillo', 'Apron, Arrow, Axe, Almirah, Album'],
+  B: ['Bina, Bharat, Ben, Bella, Bhavna', 'Bangalore, Bihar, Brazil, Bhopal, Berlin', 'Bear, Buffalo, Bat, Bee, Beaver', 'Ball, Bucket, Bottle, Bag, Bell'],
+  C: ['Charu, Chetan, Clara, Chris, Chitra', 'Chennai, Canada, China, Cairo, Coimbatore', 'Cat, Cow, Camel, Crow, Crab', 'Cup, Chair, Clock, Comb, Candle'],
+  D: ['Deepa, Dev, Diya, Daniel, Divya', 'Delhi, Dubai, Darjeeling, Denmark, Dehradun', 'Dog, Deer, Donkey, Duck, Dolphin', 'Door, Drum, Desk, Dice, Diary'],
+  E: ['Esha, Ekta, Emma, Ethan, Eshwar', 'Egypt, England, Erode, Ethiopia, Edinburgh', 'Elephant, Eagle, Eel, Emu, Earthworm', 'Envelope, Eraser, Engine, Earring, Extension cord'],
+  F: ['Farah, Faiz, Fiona, Farhan, Fatima', 'France, Finland, Faridabad, Florence, Fiji', 'Fox, Frog, Fish, Flamingo, Falcon', 'Fan, Fork, Flute, Flag, Fridge'],
+  G: ['Gita, Gaurav, Gopal, Grace, Gauri', 'Goa, Gujarat, Germany, Guwahati, Greece', 'Goat, Giraffe, Gorilla, Goose, Gecko', 'Glass, Guitar, Gate, Glue, Globe'],
+  H: ['Hema, Harish, Hina, Harry, Hari', 'Hyderabad, Haryana, Hawaii, Haridwar, Hungary', 'Horse, Hippo, Hen, Hyena, Hamster', 'Hammer, Hat, Helmet, Hanger, Handkerchief'],
+  I: ['Isha, Imran, Indu, Ivan, Ishaan', 'India, Indore, Italy, Iceland, Imphal', 'Iguana, Ibis, Impala, Insect, Inchworm', 'Iron, Ink, Ice tray, Incense stick, Ice box'],
+  J: ['Jaya, Jatin, John, Juhi, Jyoti', 'Jaipur, Japan, Jammu, Jodhpur, Jakarta', 'Jaguar, Jackal, Jellyfish, Jackrabbit, Jay', 'Jug, Jar, Jacket, Jeans, Jigsaw'],
+  K: ['Kavya, Karan, Kiran, Kabir, Kate', 'Kolkata, Kerala, Kenya, Kochi, Kanpur', 'Kangaroo, Koala, Kingfisher, King cobra, Kiwi', 'Kite, Key, Kettle, Knife, Keyboard'],
+  L: ['Lata, Lokesh, Lily, Leo, Lakshmi', 'Lucknow, London, Ladakh, Lisbon, Ludhiana', 'Lion, Leopard, Lizard, Lamb, Llama', 'Lamp, Lock, Ladder, Laptop, Ladle'],
+  M: ['Meena, Mohan, Maya, Manish, Mary', 'Mumbai, Mysore, Mexico, Madurai, Malaysia', 'Monkey, Mouse, Mongoose, Moose, Mosquito', 'Mirror, Mug, Mat, Mobile, Matchbox'],
+  N: ['Neha, Nikhil, Nina, Naveen, Nisha', 'Nagpur, Nepal, Nashik, Norway, New York', 'Nightingale, Newt, Nilgai, Narwhal, Nightjar', 'Needle, Notebook, Necklace, Nail, Napkin'],
+  O: ['Om, Ojas, Olivia, Oscar, Omkar', 'Odisha, Ooty, Oman, Oslo, Oxford', 'Owl, Octopus, Ostrich, Otter, Ox', 'Oven, Oar, Oil lamp, Overcoat, Ornament'],
+  P: ['Priya, Pooja, Prakash, Peter, Pankaj', 'Pune, Paris, Punjab, Patna, Peru', 'Peacock, Parrot, Panda, Pig, Panther', 'Pen, Plate, Pillow, Pencil, Purse'],
+  R: ['Ravi, Riya, Rahul, Rohan, Rekha', 'Ranchi, Rajasthan, Rome, Russia, Rishikesh', 'Rabbit, Rat, Rhino, Raccoon, Rooster', 'Radio, Rope, Ring, Ruler, Raincoat'],
+  S: ['Sita, Suresh, Sara, Sam, Sunita', 'Surat, Shimla, Spain, Srinagar, Singapore', 'Snake, Sheep, Squirrel, Shark, Spider', 'Spoon, Scissors, Shoe, Soap, Sofa'],
+  T: ['Tara, Tarun, Tina, Tom, Tanvi', 'Tamil Nadu, Thane, Tokyo, Turkey, Tirupati', 'Tiger, Turtle, Tortoise, Toad, Turkey', 'Table, Towel, Torch, Television, Toothbrush'],
+  U: ['Uma, Uday, Usha, Umesh, Urvashi', 'Udaipur, Uttarakhand, Uganda, Ujjain, Ukraine', 'Urchin, Umbrellabird, Urial, Uakari, Urutu', 'Umbrella, Uniform, Urn, Ukulele, Utensil'],
+  V: ['Varun, Vidya, Vijay, Vani, Victor', 'Varanasi, Vietnam, Vadodara, Venice, Vellore', 'Vulture, Viper, Vole, Vicuna, Vervet monkey', 'Vase, Violin, Van, Vest, Vacuum cleaner'],
+  W: ['Wasim, Wendy, William, Wahida, Walter', 'Warangal, Wayanad, Warsaw, Washington, Wales', 'Wolf, Whale, Walrus, Wasp, Woodpecker', 'Watch, Wheel, Wallet, Window, Whistle'],
+  Y: ['Yash, Yamini, Yusuf, Yogesh, Yasmin', 'Yamunanagar, Yemen, York, Yokohama, Yavatmal', 'Yak, Yabby, Yellowjacket, Yellowhammer, Yellowtail', 'Yarn, Yacht, Yoga mat, Yo-yo, Yardstick'],
+};
+export const DASH_ANSWERS: Record<string, string[][]> = Object.fromEntries(Object.entries(RAW).map(([k, v]) => [k, v.map((s) => s.split(',').map((w) => w.trim()))]));

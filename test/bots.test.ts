@@ -63,3 +63,31 @@ for (const wordMode of ['normal', 'hidden', 'combo'] as const) {
     assert.ok(guesses > guessed, 'bots also guess wrong');
   });
 }
+
+test('bots play whole games of Letter Dash and Blot Housie', () => {
+  for (const id of ['dash', 'housie'] as const) {
+    let bots = 0, claims = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const clock = new FakeClock();
+      let s: StateView | null = null, over = false;
+      const solo = openSolo({ lang: 'en', profile, clock, random: seeded(seed), onMessage(m: ServerMsg) {
+        if (m.t !== 'state') return;
+        s = m.s;
+        const v = s.play;
+        if (v?.step !== 'over' || over) return;
+        over = true;
+        for (const x of v.seats) if (x.id !== s.you) bots += x.total;
+        if (v.game === 'housie') claims += v.prizes.filter((p) => p.by.length).length;
+      } });
+      solo.send({ t: 'game', id }); solo.send({ t: 'start' });
+      for (let i = 0; i < 20000 && !over; i++) assert.ok(clock.step(), 'the game stalled');
+      assert.ok(over);
+      while (s!.phase !== 'lobby') assert.ok(clock.step());
+      assert.equal(s!.table.length, s!.players.length);
+      solo.close();
+      assert.equal(clock.q.size, 0);
+    }
+    assert.ok(bots > 200, `the bots only made ${bots} points in ${id}`);
+    if (id === 'housie') assert.ok(claims >= 24, `${claims} of 30 prizes were claimed`);
+  }
+});

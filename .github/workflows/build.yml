@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        script: [playtest.mjs server game, playtest.mjs server match, bots-test.mjs, attack-test.mjs]
+        script: [playtest.mjs server game, playtest.mjs server match, bots-test.mjs, attack-test.mjs, games-test.mjs dash, games-test.mjs housie, games-test.mjs chit, local-test.mjs]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

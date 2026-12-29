@@ -33,3 +33,11 @@ export const cleanCode = (raw: string) => raw.toUpperCase().replace(/[^A-Z0-9]/g
 
 export const PING_MS = 5000;
 export const SILENCE_MS = 75000;
+
+/** A different id for every room or server, so hosts can't recognise someone from another room or pass themselves off as them. */
+export async function forRoom(profile: Profile, target: string): Promise<Profile> {
+  // Only pages without HTTPS lack this, and ids there are never used anywhere else.
+  if (!crypto.subtle) return profile;
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${profile.clientId}|${target}`)));
+  return { ...profile, clientId: Array.from(hash.subarray(0, 16), (b) => b.toString(16).padStart(2, '0')).join('') };
+}

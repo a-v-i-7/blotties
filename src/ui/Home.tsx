@@ -17,7 +17,7 @@ const CREW: Avatar[] = [
   { shape: 6, color: 1, eyes: 5, mouth: 4, extra: 1 }, { shape: 3, color: 3, eyes: 2, mouth: 0, extra: 2 }, { shape: 7, color: 4, eyes: 7, mouth: 6, extra: 8 },
 ];
 
-export function Home({ open }: { open: (p: Panel) => void }) {
+export function Home({ open, local }: { open: (p: Panel) => void; local: () => void }) {
   const g = useGame();
   const { prefs } = g;
   const [code, setCode] = useState('');
@@ -28,7 +28,7 @@ export function Home({ open }: { open: (p: Panel) => void }) {
     <main className="home">
       <header className="brand">
         <h1>Blotties</h1>
-        <p>One of you draws. Everyone else races to guess.</p>
+        <p>Party games for the whole room.</p>
         <div className="crew">{CREW.map((a, i) => <Blot key={i} a={a} />)}</div>
       </header>
 
@@ -69,13 +69,16 @@ export function Home({ open }: { open: (p: Panel) => void }) {
             <input id="code" aria-label="Room code" className="codein" placeholder="Room code" value={code} autoCapitalize="characters" autoComplete="off" spellCheck={false} onChange={(e) => setCode(cleanCode(e.target.value))} />
             <button className="btn" disabled={code.length !== CODE_LENGTH}>Join</button>
           </form>
-          <button className="btn" onClick={() => g.practice()}>Practice with bots</button>
+          <div className="row even">
+            <button className="btn two" onClick={() => g.practice()}>Practice<small>with bots</small></button>
+            <button className="btn two" onClick={local}>Chit Box<small>on one phone</small></button>
+          </div>
         </div>
       </section>
 
       <nav className="homenav">
-        <button className="btn ghost small" onClick={() => open('help')}><Icon n="help" size={18} />How to play</button>
-        <button className="btn ghost small" onClick={() => open('settings')}><Icon n="gear" size={18} />Settings</button>
+        <button className="btn ghost small" onClick={() => open('help')}><Icon n="help" size={18} /><span>How to play</span></button>
+        <button className="btn ghost small" onClick={() => open('settings')}><Icon n="gear" size={18} /><span>Settings</span></button>
       </nav>
     </main>
   );

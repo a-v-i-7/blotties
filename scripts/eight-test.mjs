@@ -79,7 +79,7 @@ try {
   await Promise.all(guests.map((n) => pages[n].getByLabel('Room code').fill(room)));
   await Promise.all(guests.map(async (n) => { const s = Date.now(); await pages[n].getByRole('button', { name: 'Join' }).click(); await pages[n].getByText(`Waiting for ${HOST}`).waitFor({ timeout: 45000 }); joined[n] = Date.now() - s; }));
   log(`everyone is in: ${guests.map((n) => `${n} ${(joined[n] / 1000).toFixed(1)} s`).join(', ')}`);
-  await host.getByRole('button', { name: 'Start game' }).click();
+  await host.getByRole('button', { name: 'Start Draw and Guess' }).click();
   const all = Object.fromEntries(NAMES.map((n) => [n, []])), drew = new Set(), began = Date.now(), sent = [await direct(host), relayed];
   let last = NAMES.map(() => 0);
   for (let turn = 0; turn < NAMES.length; turn++) {

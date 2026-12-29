@@ -44,7 +44,7 @@ try {
     'attacker cannot speak as the host': !/RealHost I am the host now/.test(text.replace(/\s+/g, ' ')),
     'settings are unchanged': (await friend.locator('main').innerText()).replace(/\s+/g, ' ').includes('Rounds 3'),
     'friend was not banned': await friend.getByText('Waiting for RealHost').isVisible(),
-    'host is still in the room': await host.getByRole('button', { name: 'Start game' }).isEnabled(),
+    'host is still in the room': await host.getByRole('button', { name: 'Start Draw and Guess' }).isEnabled(),
   };
   for (const [k, ok] of Object.entries(checks)) console.log(ok ? 'ok  ' : 'BAD ', k);
   assert.ok(Object.values(checks).every(Boolean), 'the room can be attacked');

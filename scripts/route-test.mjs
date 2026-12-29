@@ -34,7 +34,7 @@ try {
   await guest.getByText('Waiting for Hana').waitFor({ timeout: 40000 });
   const route = async () => { await guest.getByRole('button', { name: 'Settings' }).click(); const t = await guest.locator('dialog[open]').innerText(); await guest.keyboard.press('Escape'); return /encrypted relay\./.test(t) ? 'relay' : /directly/.test(t) ? 'direct' : '?'; };
   assert.equal(await route(), 'relay'); log('joined through the relay');
-  await host.getByRole('button', { name: 'Start game' }).click();
+  await host.getByRole('button', { name: 'Start Draw and Guess' }).click();
   await host.locator('.choices button').first().click();
   await guest.locator('canvas').waitFor();
   const box = await host.locator('canvas').boundingBox(), at = (x, y) => [box.x + box.width * x, box.y + box.height * y];
@@ -58,7 +58,7 @@ try {
   assert.equal(now, mixed ? 'relay' : 'direct');
   const after = []; for (let i = 5; i < 10; i++) after.push(await lag(i));
   log(`${now}: a dot shows up after ${after.join(', ')} ms`);
-  await guest.getByRole('button', { name: 'Leave room' }).first().click(); await guest.locator('dialog[open]').getByRole('button', { name: 'Leave room' }).click(); await host.getByText('Waiting for a second player').waitFor({ timeout: 15000 });
+  await guest.getByRole('button', { name: 'Leave room' }).first().click(); await guest.locator('dialog[open]').getByRole('button', { name: 'Leave room' }).click(); await host.getByText('needs 1 more player').waitFor({ timeout: 15000 });
   assert.deepEqual(problems, []);
   console.log('PASS'); code = 0;
 } catch (e) { for (const c of browser.contexts()) console.log('   on screen:', (await c.pages()[0].locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 400)); console.log('FAIL', e.message.split('\n').slice(0, 3).join(' | '), problems.join(' ')); }

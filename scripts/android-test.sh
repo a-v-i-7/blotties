@@ -78,7 +78,7 @@ done
 open_game
 wait_for $A 'text="Create a private room"'; snap $A home
 tap $A 'text="Create a private room"'
-wait_for $A 'text="Waiting for a second player"'; snap $A lobby
+wait_for $A 'text="[^"]*needs 1 more player"'; snap $A lobby
 code=$(grep -oE 'text="[A-HJ-NP-Z2-9]{6}"' <<<"$ui" | head -1 | cut -d'"' -f2)
 echo "Room $code"
 nearby() { adb -s "$1" shell dumpsys wifi | grep -c "blotties-nearby" || true; }
@@ -99,12 +99,12 @@ wait_for $B 'text="Settings"'; tap $B 'text="Settings"'
 wait_for $B 'text="Connected [^"]*"'; echo "Route: $(grep -oE 'text="Connected [^"]*"' <<<"$ui" | head -1)"
 adb -s $B shell input keyevent KEYCODE_BACK
 wait_for $B 'text="Waiting for [^"]* to start'
-wait_for $A 'text="Start game"'
+wait_for $A 'text="Start Draw and Guess"'
 
 # Sharing a code means leaving the app for a while.
 adb -s $A shell input keyevent KEYCODE_HOME; sleep 20
 adb -s $A shell am start -n $PKG/.MainActivity >/dev/null
-wait_for $A 'text="Start game"'; tap $A 'text="Start game"'
+wait_for $A 'text="Start Draw and Guess"'; tap $A 'text="Start Draw and Guess"'
 wait_for $A 'Pick a word to draw'; snap $A choose
 wait_for $B "$PLAYING"; snap $B wait
 echo "PASS: two Android devices joined and started a game, even after the host left the app for 20 seconds"
@@ -128,7 +128,7 @@ echo "Connection check with direct routes blocked:"; grep -oE 'text="(Finding ro
 adb -s $B shell input keyevent KEYCODE_BACK
 
 wait_for $A 'text="Create a private room"'; tap $A 'text="Create a private room"'
-wait_for $A 'text="Waiting for a second player"'
+wait_for $A 'text="[^"]*needs 1 more player"'
 code=$(grep -oE 'text="[A-HJ-NP-Z2-9]{6}"' <<<"$ui" | head -1 | cut -d'"' -f2)
 echo "Relay room $code"
 # The host leaves to share the code and moves from Wi-Fi to mobile data, so its old connections die.
@@ -145,6 +145,6 @@ wait_for $B 'text="Waiting for [^"]* to start'; snap $B relay-joined
 wait_for $B 'text="Settings"'; tap $B 'text="Settings"'
 wait_for $B 'text="Connected to the host through the encrypted relay'
 adb -s $B shell input keyevent KEYCODE_BACK
-wait_for $A 'text="Start game"'; tap $A 'text="Start game"'
+wait_for $A 'text="Start Draw and Guess"'; tap $A 'text="Start Draw and Guess"'
 wait_for $A 'Pick a word to draw'; wait_for $B "$PLAYING"; snap $B relay-game
 echo "PASS: with direct routes blocked, the second phone joined through the relay after the host changed network"
