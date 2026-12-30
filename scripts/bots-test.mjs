@@ -1,12 +1,12 @@
 // Plays a practice game with the network switched off.
-import { chromium } from 'playwright-core';
+import { harmless, launch } from './browser.mjs';
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 mkdirSync('shots', { recursive: true });
 const srv = spawn(process.execPath, ['server/index.ts'], { env: { ...process.env, PORT: '3260' }, stdio: ['ignore', 'pipe', 'inherit'] });
 await new Promise((r) => srv.stdout.once('data', r));
-const browser = await chromium.launch({ channel: process.env.BROWSER ?? 'msedge' });
+const browser = await launch();
 const problems = [];
 // Browsers fetch the tab icon whenever they like. The apps don't use it.
 const tabIcon = (url) => url.endsWith('/icon.svg');
@@ -15,7 +15,7 @@ try {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => problems.push(String(e)));
   page.on('requestfailed', (r) => tabIcon(r.url()) || problems.push(`could not load ${r.url()}`));
-  page.on('console', (m) => { if (m.type() === 'error' && !tabIcon(m.location().url)) problems.push(m.text()); });
+  page.on('console', (m) => { if (m.type() === 'error' && !harmless(m) && !tabIcon(m.location().url)) problems.push(m.text()); });
   await page.goto('http://localhost:3260', { waitUntil: 'networkidle' });
   // The apps carry their fonts with them. A web page has to fetch them first.
   await page.evaluate(() => Promise.all([...document.fonts].map((f) => f.load())));
@@ -23,10 +23,10 @@ try {
   await page.getByRole('button', { name: 'Practice with bots' }).tap();
   await page.getByRole('heading', { name: 'Practice with bots' }).waitFor();
   assert.equal(await page.locator('.gang li').count(), 4);
-  await page.getByText('Change', { exact: true }).tap();
-  await page.getByLabel('Drawing time').selectOption('30');
+  await page.getByRole('button', { name: 'Options' }).tap();
+  await page.getByLabel('Drawing time').selectOption('30'); await page.getByRole('button', { name: 'Done' }).tap();
   await page.screenshot({ path: 'shots/bots-lobby.png' });
-  await page.getByRole('button', { name: 'Start Draw and Guess' }).tap();
+  await page.getByRole('button', { name: 'Start', exact: true }).tap();
   await page.locator('.choices button').first().tap();
   const b = await page.locator('canvas').boundingBox();
   await page.mouse.move(b.x + 60, b.y + 60); await page.mouse.down(); await page.mouse.move(b.x + 200, b.y + 160, { steps: 8 }); await page.mouse.up();

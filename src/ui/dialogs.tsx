@@ -1,5 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import type { Lang } from '../shared/types.ts';
+import { LANG_NAMES } from '../shared/words/index.ts';
 import { useGame } from './game.ts';
 import { ACTIONS, DEFAULT_KEYS } from './prefs.ts';
 import type { Action } from './prefs.ts';
@@ -7,11 +9,11 @@ import type { Check } from '../net/p2p.ts';
 import { Icon } from './icons.tsx';
 import { play } from './sound.ts';
 
-export function Dialog({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
+export function Dialog({ title, close, wide, children }: { title: string; close: () => void; wide?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { const d = ref.current!; d.showModal(); return () => d.close(); }, []);
   return (
-    <dialog ref={ref} className="paper dialog" aria-label={title} onCancel={(e) => { e.preventDefault(); close(); }} onPointerDown={(e) => { if (e.target === ref.current) close(); }}>
+    <dialog ref={ref} className={`paper dialog ${wide ? 'broad' : ''}`} aria-label={title} onCancel={(e) => { e.preventDefault(); close(); }} onPointerDown={(e) => { if (e.target === ref.current) close(); }}>
       <div className="dialogbody">
         <header><h2>{title}</h2><button className="iconbtn" aria-label="Close" onClick={close}><Icon n="close" /></button></header>
         {children}
@@ -115,6 +117,9 @@ export function SettingsDialog({ close }: { close: () => void }) {
     <Dialog title="Settings" close={close}>
       {g.route && <p>{ROUTES[g.route]}</p>}
       <ConnectionCheck />
+      {g.screen !== 'room' && <label className="field">Word language
+        <select id="lang" value={prefs.lang} onChange={(e) => g.setPrefs({ lang: e.target.value as Lang })}>{Object.entries(LANG_NAMES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+      </label>}
       <label className="field">Sound volume
         <input id="volume" type="range" min="0" max="1" step="0.05" value={prefs.volume} onChange={(e) => g.setPrefs({ volume: Number(e.target.value) })} onPointerUp={() => play('correct')} />
       </label>

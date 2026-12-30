@@ -15,6 +15,9 @@ const P = {
   close: 'M5 5l14 14M19 5 5 19', send: 'M3 11 21 3l-7 18-3-8Z', save: 'M12 3v12M7 11l5 5 5-5M4 20h16',
   copy: 'M9 9h11v11H9ZM5 15H4V4h11v1', check: 'm4 12 6 6L20 6',
   star: 'm12 3 2.7 5.6 6.1.8-4.5 4.2 1.2 6-5.5-3-5.5 3 1.2-6L3.200 9.400l6.100-.8Z',
+  globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM3 12h18M12 3c-5 5-5 13 0 18M12 3c5 5 5 13 0 18',
+  bot: 'M5 9h14v10H5ZM12 9V4M9 13.500v1M15 13.500v1M2 13v3M22 13v3',
+  phone: 'M7 2.500h10v19H7ZM11 18h2',
   chat: 'M4 5h16v11H10l-5 4v-4H4Z',
 } as const;
 export type IconName = keyof typeof P;

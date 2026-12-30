@@ -9,7 +9,6 @@ const TILES: Record<GameId, React.ReactNode> = {
   housie: <><rect width="96" height="48" fill="#ffd3e5"/><g transform="rotate(-4 48 24)"><rect x="10" y="9" width="76" height="30" rx="5" fill="#fff"/><path d="M10 19h76M10 29h76M29 9v30M48 9v30M67 9v30" stroke="#cbd6d0" strokeWidth="1.500"/><circle cx="19.500" cy="14" r="3.500" fill={INK}/><circle cx="57.500" cy="24" r="3.500" fill={INK}/><circle cx="38.500" cy="34" r="3.500" fill={INK}/><path d="M70 11c4-2 9 0 10 4s-1 8-5 8-8-1-8-6 1-5 3-6Z" fill="#ff6a4d"/><path d="M26 21c3-1 6 1 6 4s-2 5-5 5-5-2-5-5 2-3 4-4Z" fill="#ff6a4d"/></g></>,
   chit: <><rect width="96" height="48" fill="#c9f2d9"/><path d="M30 6 46 3l3 17-16 3Z" fill="#fff" stroke={INK} strokeWidth="2"/><path d="m52 4 15 5-5 15-15-5Z" fill="#fff1a3" stroke={INK} strokeWidth="2"/><path d="M22 22h52l-5 22H27Z" fill="#c98a55"/><path d="M22 22h52l-1.500 6h-49Z" fill="#9c4e21"/><path d="M40 33h16" stroke="#6b3e1f" strokeWidth="3" strokeLinecap="round"/></>,
 };
-export const TileArt = ({ n }: { n: GameId }) => <svg className="art" viewBox="0 0 96 48" aria-hidden="true">{TILES[n]}</svg>;
 
 const KINDS: Record<ChitKind, React.ReactNode> = {
   raja: <><rect width="44" height="44" rx="10" fill="#ffd91f"/><path d="M9 31 7 15l8 7 7-11 7 11 8-7-2 16Z" fill="#fff" stroke={INK} strokeWidth="2.500" strokeLinejoin="round"/><path d="M9 35h26" stroke={INK} strokeWidth="2.500" strokeLinecap="round"/></>,
@@ -18,6 +17,15 @@ const KINDS: Record<ChitKind, React.ReactNode> = {
   spy: <><rect width="44" height="44" rx="10" fill="#d9ccff"/><path d="M6 23h32" stroke={INK} strokeWidth="3" strokeLinecap="round"/><path d="M13 23q1-13 9-13t9 13Z" fill={INK}/><circle cx="16" cy="31" r="4.500" fill="#fff" stroke={INK} strokeWidth="2.500"/><circle cx="28" cy="31" r="4.500" fill="#fff" stroke={INK} strokeWidth="2.500"/><path d="M20.500 31h3" stroke={INK} strokeWidth="2.500"/></>,
   own: <><rect width="44" height="44" rx="10" fill="#c9f2d9"/><path d="M11 8h17l6 6v22H11Z" fill="#fff" stroke={INK} strokeWidth="2.500" strokeLinejoin="round"/><path d="M16 19h12M16 25h12M16 31h7" stroke={INK} strokeWidth="2.500" strokeLinecap="round"/></>,
 };
+const BACK: Record<GameId | ChitKind, string> = { draw: '#ffd91f', dash: '#bfe6fb', housie: '#ffd3e5', chit: '#c9f2d9', raja: '#ffd91f', thirudan: '#bfe6fb', charades: '#ffd3e5', spy: '#d9ccff', own: '#c9f2d9' };
+/** A wide picture of the game being played next. */
+export const Banner = ({ game, kind }: { game: GameId; kind: ChitKind }) => {
+  const n = game === 'chit' ? kind : game;
+  return <div className="banner" style={{ background: BACK[n] }}>{game === 'chit' ? <svg viewBox="0 0 44 44" aria-hidden="true">{KINDS[kind]}</svg> : <svg viewBox="0 0 96 48" aria-hidden="true">{TILES[game]}</svg>}</div>;
+};
+/** The same as a small square, for lists. */
+const CROP: Record<GameId, string> = { draw: '46 -1 48 48', dash: '27 3 42 42', housie: '45 3 42 42', chit: '24 0 48 48' };
+export const GameIcon = ({ n }: { n: GameId }) => <svg viewBox={CROP[n]} style={{ background: BACK[n] }} aria-hidden="true">{TILES[n]}</svg>;
 export const KindArt = ({ n }: { n: ChitKind }) => <svg viewBox="0 0 44 44" aria-hidden="true">{KINDS[n]}</svg>;
 
 export const Seal = ({ open }: { open: boolean }) => <svg viewBox="0 0 38 30" aria-hidden="true">{open

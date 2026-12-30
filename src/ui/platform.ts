@@ -1,6 +1,8 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 
 export const isNative = Capacitor.isNativePlatform();
+/** Newer iPads call themselves Macs, but no Mac has a touch screen. */
+export const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
 /** Keeps the layout inside the visible area when a phone keyboard opens. */
 export function watchViewport() {
@@ -15,8 +17,17 @@ export function watchViewport() {
   addEventListener('resize', set);
 }
 
-/** Returns what happened, so the button can say so. */
-export async function shareCode(code: string): Promise<'shared' | 'copied' | 'failed'> {
+const ROOM = /^#[A-Z2-9]{6}$/;
+/** The room in the link this page was opened with. It only fills in the box: joining still takes a tap. */
+export function takeLinkedRoom(): string {
+  if (!ROOM.test(location.hash)) return '';
+  const code = location.hash.slice(1);
+  history.replaceState(null, '', location.pathname + location.search);
+  return code;
+}
+
+/** Returns what happened, so the button can say so. A web page shares a link, unless the room is on a server that friends would have to type in. */
+export async function shareCode(code: string, linked: boolean): Promise<'shared' | 'copied' | 'failed'> {
   if (!/^[A-Z2-9]{6}$/.test(code)) return 'failed'; // the code comes from whoever runs the room
   if (isNative) {
     try {
@@ -25,7 +36,13 @@ export async function shareCode(code: string): Promise<'shared' | 'copied' | 'fa
       return 'shared';
     } catch { return 'failed'; }
   }
-  try { await navigator.clipboard.writeText(code); return 'copied'; } catch { return 'failed'; }
+  const text = linked && location.protocol.startsWith('http') ? `${location.origin}${location.pathname}#${code}` : code;
+  if (isIOS && navigator.share) {
+    try { await navigator.share(text === code ? { text: `Join my Blotties room with the code ${code}` } : { title: 'Join my Blotties room', url: text }); return 'shared'; } catch (e) {
+      if ((e as Error).name === 'AbortError') return 'shared'; // they closed the sheet
+    }
+  }
+  try { await navigator.clipboard.writeText(text); return 'copied'; } catch { return 'failed'; }
 }
 
 export async function saveImage(dataUrl: string, name: string) {
@@ -35,6 +52,11 @@ export async function saveImage(dataUrl: string, name: string) {
     const { uri } = await Filesystem.writeFile({ path: file, data: dataUrl.split(',')[1], directory: Directory.Cache });
     await Share.share({ files: [uri] }).catch(() => {});
     return;
+  }
+  if (isIOS && navigator.canShare) {
+    // The share sheet can put the picture in Photos. A download would end up in Files, and does nothing in a Home Screen app.
+    const png = new File([Uint8Array.from(atob(dataUrl.split(',')[1]), (c) => c.charCodeAt(0))], file, { type: 'image/png' });
+    if (navigator.canShare({ files: [png] })) { await navigator.share({ files: [png] }).catch(() => { /* they closed the sheet */ }); return; }
   }
   const a = document.createElement('a');
   a.href = dataUrl;

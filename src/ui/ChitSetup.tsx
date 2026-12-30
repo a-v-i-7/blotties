@@ -1,29 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
-import { CHIT_KINDS, FILM_PACKS, SETUP_LIMITS } from '../shared/types.ts';
+import { FILM_PACKS, SETUP_LIMITS } from '../shared/types.ts';
 import type { ChitKind, FilmPack, Setup } from '../shared/types.ts';
-import { ACCUSE, CHIT_LIMITS } from '../shared/games/chit.ts';
+import { ACCUSE } from '../shared/games/chit.ts';
 import { parseCustomWords } from '../shared/text.ts';
 import { useGame } from './game.ts';
-import { KindArt } from './art.tsx';
 
 type ChitOpts = Setup['chit'];
 export const KINDS: Record<ChitKind, { name: string; about: string }> = {
-  raja: { name: 'Raja Mantri Chor Sipahi', about: 'The Mantri must find the Chor.' },
-  thirudan: { name: 'Thirudan Police', about: 'The Police must find the Thirudan.' },
-  charades: { name: 'Dumb Charades', about: 'Act out a film. No words. Two teams.' },
-  spy: { name: 'Find the Spy', about: 'One of you does not know the place.' },
-  own: { name: 'Make your own', about: 'Type your own roles or dares.' },
+  raja: { name: 'Raja Mantri Chor Sipahi', about: 'Mantri, find the Chor.' },
+  thirudan: { name: 'Thirudan Police', about: 'Police, find the Thirudan.' },
+  charades: { name: 'Dumb Charades', about: 'Act out a film. No words.' },
+  spy: { name: 'Find the Spy', about: 'Who is only pretending to know?' },
+  own: { name: 'Make your own', about: 'Your own roles or dares.' },
 };
 export const packName = (f: FilmPack, none: string) => (f === '' ? none : f === 'all' ? 'All Indian films' : `${f} films`);
 export const span = ([a, b]: readonly [number, number]) => `${a} to ${b} players`;
-
-export function KindList({ kind, set }: { kind: ChitKind; set?: (k: ChitKind) => void }) {
-  return (
-    <ul className="kinds">{CHIT_KINDS.filter((k) => set || k === kind).map((k) => (
-      <li key={k}><button aria-pressed={k === kind} disabled={!set} onClick={() => set?.(k)}><KindArt n={k} /><span><b>{KINDS[k].name}</b><small>{KINDS[k].about}</small></span><em>{CHIT_LIMITS[k].join(' to ')}</em></button></li>
-    ))}</ul>
-  );
-}
 
 /** Tells the room about typing once it pauses, and right away when the box is left. */
 function useLater(send: (text: string) => void) {

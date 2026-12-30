@@ -14,22 +14,35 @@ const SOUNDS = {
   win: [[523, 0, 0.12], [659, 0.12, 0.12], [784, 0.24, 0.12], [1047, 0.36, 0.35]],
 } as const;
 
+/** Safari only lets a tap switch sound on, and switches it off again when the phone locks. Most sounds here don't start with a tap. */
+function wake() {
+  if (!volume || ctx?.state === 'running') return;
+  try { ctx ??= new AudioContext(); ctx.resume().catch(() => {}); } catch { /* no audio device */ }
+}
+for (const e of ['pointerup', 'keydown'] as const) addEventListener(e, wake, { passive: true });
+
 export function play(name: keyof typeof SOUNDS) {
   if (!volume) return;
   try {
     ctx ??= new AudioContext();
-    if (ctx.state === 'suspended') void ctx.resume();
-    const now = ctx.currentTime;
-    for (const [f, at, len] of SOUNDS[name]) {
-      const o = ctx.createOscillator(), g = ctx.createGain();
-      o.type = 'triangle';
-      o.frequency.value = f;
-      g.gain.setValueAtTime(0, now + at);
-      g.gain.linearRampToValueAtTime(volume * 0.22, now + at + 0.008);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + at + len + 0.05);
-      o.connect(g).connect(ctx.destination);
-      o.start(now + at);
-      o.stop(now + at + len + 0.08);
-    }
+    if (ctx.state === 'running') return notes(ctx, name);
+    // Time stands still while sound is off, so notes added now would all play at once later.
+    const asked = Date.now(), c = ctx;
+    c.resume().then(() => { if (Date.now() - asked < 500) notes(c, name); }).catch(() => {});
   } catch { /* no audio device */ }
+}
+
+function notes(c: AudioContext, name: keyof typeof SOUNDS) {
+  const now = c.currentTime;
+  for (const [f, at, len] of SOUNDS[name]) {
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = 'triangle';
+    o.frequency.value = f;
+    g.gain.setValueAtTime(0, now + at);
+    g.gain.linearRampToValueAtTime(volume * 0.22, now + at + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + at + len + 0.05);
+    o.connect(g).connect(c.destination);
+    o.start(now + at);
+    o.stop(now + at + len + 0.08);
+  }
 }

@@ -28,7 +28,7 @@ try {
   await b.goto('http://localhost:3240');
   await b.getByLabel('Room code').fill(code); await b.getByRole('button', { name: 'Join' }).click();
   await b.getByText('Waiting for').waitFor({ timeout: 30000 });
-  await a.getByRole('button', { name: 'Start Draw and Guess' }).click();
+  await a.getByRole('button', { name: 'Start', exact: true }).click();
   await a.locator('.choices button').first().click();
   const word = (await a.locator('.known span').textContent());
   const box = await a.locator('canvas').boundingBox();

@@ -27,9 +27,9 @@ There is no iPhone download, because Apple only allows installs through its own 
 
 ## The games
 
-Open a private room, and the owner picks what to play. Anyone else can tap a game to ask for it. The room keeps a table of who won what until it closes.
+Open a private room, and the owner picks what to play. Anyone else can ask for a different one. The room keeps a table of who won what until it closes.
 
-![Picking a game, a secret chit, Letter Dash and Blot Housie](docs/games.png)
+![A room ready to start, picking a game, a secret chit and Blot Housie](docs/games.png)
 
 | Game | Players | How it goes |
 | --- | --- | --- |
@@ -132,11 +132,14 @@ node scripts/bots-test.mjs             # play the bots offline
 node scripts/games-test.mjs            # play the other games on four screens; NET=p2p hosts the room in a browser
 node scripts/local-test.mjs            # pass one phone around, and try to see a chit twice
 node scripts/old-app-test.mjs          # 1.0.3 and this version in the same room
+node scripts/iphone-test.mjs           # two iPhones, a phone and a computer in one room, with Safari's engine
 node scripts/doodle-sheet.mjs          # see everything the bots can draw
 node scripts/attack-test.mjs           # try to take over someone's room
 npm run android:test                   # build the app and play it on two virtual Android phones
 npm run android:four                   # four devices, three rounds: two virtual phones and two browsers, each connected differently
 ```
+
+To run the game, bot, local and server tests in Safari's engine, download it once with `npx playwright-core install webkit` (set `PLAYWRIGHT_SKIP_BROWSER_GC=1` first, or it may remove browsers that other tools installed) and set `ENGINE=webkit`.
 
 `android:test` needs JDK 21, and an Android SDK with platform 37, build-tools 36, the emulator and the `android-34` `google_apis` `x86_64` image. Set `JAVA_HOME` and `ANDROID_HOME`, or put them in `~/AndroidTools` as `jdk-21` and `sdk`. On Windows, run it from Git Bash.
 

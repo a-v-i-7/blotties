@@ -34,7 +34,7 @@ try {
   await guest.getByText('Waiting for Hana').waitFor({ timeout: 40000 });
   const route = async () => { await guest.getByRole('button', { name: 'Settings' }).click(); const t = await guest.locator('dialog[open]').innerText(); await guest.keyboard.press('Escape'); return /encrypted relay\./.test(t) ? 'relay' : /directly/.test(t) ? 'direct' : '?'; };
   assert.equal(await route(), 'relay'); log('joined through the relay');
-  await host.getByRole('button', { name: 'Start Draw and Guess' }).click();
+  await host.getByRole('button', { name: 'Start', exact: true }).click();
   await host.locator('.choices button').first().click();
   await guest.locator('canvas').waitFor();
   const box = await host.locator('canvas').boundingBox(), at = (x, y) => [box.x + box.width * x, box.y + box.height * y];

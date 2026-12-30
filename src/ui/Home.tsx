@@ -1,12 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AVATAR_LIMITS } from '../shared/types.ts';
-import type { Avatar, Lang } from '../shared/types.ts';
-import { LANG_NAMES } from '../shared/words/index.ts';
+import type { Avatar } from '../shared/types.ts';
 import { CODE_LENGTH, cleanCode } from '../net/session.ts';
 import { useGame } from './game.ts';
 import { randomAvatar } from './prefs.ts';
 import { Blot } from './Blot.tsx';
 import { Icon } from './icons.tsx';
+import { Dialog } from './dialogs.tsx';
+import { takeLinkedRoom } from './platform.ts';
 import type { Panel } from './App.tsx';
 
 const PARTS: { key: keyof Avatar; label: string }[] = [
@@ -20,7 +21,15 @@ const CREW: Avatar[] = [
 export function Home({ open, local }: { open: (p: Panel) => void; local: () => void }) {
   const g = useGame();
   const { prefs } = g;
-  const [code, setCode] = useState('');
+  const [code, setCode] = useState(takeLinkedRoom);
+  const [making, setMaking] = useState(false);
+  // A link opened while the game is already on this screen changes the address, but doesn't load the page again.
+  useEffect(() => {
+    const linked = () => { const c = takeLinkedRoom(); if (c) setCode(c); };
+    addEventListener('hashchange', linked);
+    return () => removeEventListener('hashchange', linked);
+  }, []);
+  const ready = code.length === CODE_LENGTH;
   const step = (k: keyof Avatar, by: number) =>
     g.setPrefs({ avatar: { ...prefs.avatar, [k]: (prefs.avatar[k] + by + AVATAR_LIMITS[k]) % AVATAR_LIMITS[k] } });
 
@@ -32,7 +41,28 @@ export function Home({ open, local }: { open: (p: Panel) => void; local: () => v
         <div className="crew">{CREW.map((a, i) => <Blot key={i} a={a} />)}</div>
       </header>
 
-      <section className="paper card" aria-label="Your player">
+      <section className="paper card" aria-label="Play">
+        <div className="me">
+          <button className="mug" aria-label="Change your character" onClick={() => setMaking(true)}><Blot a={prefs.avatar} /><i><Icon n="brush" size={16} /></i></button>
+          <label className="field">Your name
+            <input id="name" value={prefs.name} maxLength={20} placeholder="Any name" autoComplete="off" onChange={(e) => g.setPrefs({ name: e.target.value })} />
+          </label>
+        </div>
+
+        {g.error && <p className="alert" role="alert">{g.error}<button className="iconbtn" aria-label="Dismiss" onClick={() => g.clearError()}><Icon n="close" size={16} /></button></p>}
+
+        <button className={`btn big ${ready ? '' : 'primary'}`} onClick={() => g.enter({ mode: 'create', lang: prefs.lang })}>Create a private room</button>
+        <form className="joining" onSubmit={(e) => { e.preventDefault(); if (ready) void g.enter({ mode: 'join', code }); }}>
+          <input id="code" aria-label="Room code" className="codein" placeholder="Room code" value={code} autoCapitalize="characters" autoComplete="off" spellCheck={false} onChange={(e) => setCode(cleanCode(e.target.value))} />
+          <button className={`btn ${ready ? 'primary' : ''}`} disabled={!ready}>Join</button>
+        </form>
+        <div className="ways">
+          <button onClick={() => g.enter({ mode: 'quick', lang: prefs.lang })}><Icon n="globe" size={26} /><b>Play</b> <small>with anyone</small></button>
+          <button onClick={() => g.practice()}><Icon n="bot" size={26} /><b>Practice</b> <small>with bots</small></button>
+          <button onClick={local}><Icon n="phone" size={26} /><b>Chit Box</b> <small>on one phone</small></button>
+        </div>
+      </section>
+      {making && <Dialog title="Your character" close={() => setMaking(false)}>
         <div className="maker">
           <div className="portrait">
             <Blot a={prefs.avatar} />
@@ -48,33 +78,8 @@ export function Home({ open, local }: { open: (p: Panel) => void; local: () => v
             ))}
           </div>
         </div>
-
-        <div className="fields">
-          <label className="field">Your name
-            <input id="name" value={prefs.name} maxLength={20} placeholder="Leave empty for a random one" autoComplete="off" onChange={(e) => g.setPrefs({ name: e.target.value })} />
-          </label>
-          <label className="field">Word language
-            <select id="lang" value={prefs.lang} onChange={(e) => g.setPrefs({ lang: e.target.value as Lang })}>
-              {Object.entries(LANG_NAMES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
-          </label>
-        </div>
-
-        {g.error && <p className="alert" role="alert">{g.error}<button className="iconbtn" aria-label="Dismiss" onClick={() => g.clearError()}><Icon n="close" size={16} /></button></p>}
-
-        <button className="btn primary big" onClick={() => g.enter({ mode: 'quick', lang: prefs.lang })}>Play with anyone</button>
-        <div className="friends">
-          <button className="btn" onClick={() => g.enter({ mode: 'create', lang: prefs.lang })}>Create a private room</button>
-          <form onSubmit={(e) => { e.preventDefault(); if (code.length === CODE_LENGTH) void g.enter({ mode: 'join', code }); }}>
-            <input id="code" aria-label="Room code" className="codein" placeholder="Room code" value={code} autoCapitalize="characters" autoComplete="off" spellCheck={false} onChange={(e) => setCode(cleanCode(e.target.value))} />
-            <button className="btn" disabled={code.length !== CODE_LENGTH}>Join</button>
-          </form>
-          <div className="row even">
-            <button className="btn two" onClick={() => g.practice()}>Practice<small>with bots</small></button>
-            <button className="btn two" onClick={local}>Chit Box<small>on one phone</small></button>
-          </div>
-        </div>
-      </section>
+        <button className="btn primary" onClick={() => setMaking(false)}>Done</button>
+      </Dialog>}
 
       <nav className="homenav">
         <button className="btn ghost small" onClick={() => open('help')}><Icon n="help" size={18} /><span>How to play</span></button>

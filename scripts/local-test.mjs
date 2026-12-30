@@ -1,12 +1,12 @@
 // Chit Box on one phone, passed around with the network switched off.
-import { chromium } from 'playwright-core';
+import { launch } from './browser.mjs';
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 mkdirSync('shots', { recursive: true });
 const srv = spawn(process.execPath, ['server/index.ts'], { env: { ...process.env, PORT: '3291' }, stdio: ['ignore', 'pipe', 'inherit'] });
 await new Promise((r) => srv.stdout.once('data', r));
-const browser = await chromium.launch({ channel: process.env.BROWSER ?? 'msedge' });
+const browser = await launch();
 const problems = [], ROLES = ['Raja', 'Mantri', 'Sipahi', 'Chor'];
 try {
   const ctx = await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
@@ -18,7 +18,7 @@ try {
   const btn = (name) => p.getByRole('button', { name }), shot = (n) => p.screenshot({ path: `shots/local-${n}.png` });
   await shot('0-home');
   await btn('Chit Box on one phone').click(); await shot('1-pick');
-  await btn('Next: type the names').click();
+  await p.locator('.pick', { hasText: 'Raja' }).click();
   const names = ['Asha', 'Ravi', 'Meena', 'Kabir'];
   for (let i = 0; i < 4; i++) await p.locator('.names input').nth(i).fill(names[i]);
   await shot('2-names'); await btn('Deal the chits').click();
@@ -57,7 +57,7 @@ try {
   await p.getByText(`${got.Chor} was the Chor`).waitFor(); await shot('7-result');
   await btn('End this game').click(); await btn('End game', { exact: true }).click(); await btn(/^Chit Box on one phone/).waitFor();
   // Charades: the film opens once, then the actor puts the phone down.
-  await btn('Chit Box on one phone').click(); await p.locator('.kinds button', { hasText: 'Charades' }).click(); await btn('Next: type the names').click();
+  await btn('Chit Box on one phone').click(); await p.locator('.pick', { hasText: 'Charades' }).click();
   assert.equal(await p.locator('.names input').first().inputValue(), 'Asha', 'names are remembered');
   await btn('Make the teams').click(); await btn('Start with Team Mango').click(); await btn(/^I am /).click(); await press();
   const film = await p.locator('.t2').textContent(); await p.mouse.up(); await btn('I am ready').click(); await btn('Start the clock').click();

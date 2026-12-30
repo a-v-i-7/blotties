@@ -45,7 +45,7 @@ function openPeer(id?: string): Promise<Peer> {
     const timer = setTimeout(() => fail('timeout', NO_INTERNET), 15000);
     const fail = (type: string, message: string) => { clearTimeout(timer); peer.destroy(); reject(new NetError(type, message)); };
     peer.once('open', () => { clearTimeout(timer); peer.removeAllListeners('error'); peer.on('error', () => {}); resolve(peer); });
-    peer.on('error', (e) => fail(e.type, e.type === 'unavailable-id' ? 'That room is taken.' : NO_INTERNET));
+    peer.on('error', (e) => fail(e.type, e.type === 'unavailable-id' ? 'That room is taken.' : e.type === 'browser-incompatible' ? "This browser can't open a room, but it can join a friend's room with a code." : NO_INTERNET));
   });
 }
 

@@ -1,5 +1,5 @@
 // Plays real games in several browser windows. Usage: node scripts/playtest.mjs [server|p2p|relay] [game|match]  (no second argument plays both parts)
-import { chromium } from 'playwright-core';
+import { harmless, launch } from './browser.mjs';
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -9,7 +9,7 @@ const PORT = 3221 + ({ p2p: 1, relay: 4 }[mode] ?? 0) + (part === 'match' ? 2 : 
 mkdirSync('shots', { recursive: true });
 const srv = spawn(process.execPath, ['server/index.ts'], { env: { ...process.env, PORT: String(PORT) }, stdio: ['ignore', 'pipe', 'inherit'] });
 await new Promise((r) => srv.stdout.once('data', r));
-const browser = await chromium.launch({ channel: process.env.BROWSER ?? 'msedge' });
+const browser = await launch();
 const problems = [];
 
 async function player(name, avatar, opts = {}) {
@@ -20,7 +20,7 @@ async function player(name, avatar, opts = {}) {
   // Relay mode blocks every direct route, like two phones on strict networks.
   if (mode === 'relay') await ctx.addInitScript(() => { const R = RTCPeerConnection; window.RTCPeerConnection = class extends R { constructor(c) { super({ ...c, iceTransportPolicy: 'relay' }); } }; });
   const page = await ctx.newPage();
-  page.on('console', (m) => { if (m.type() === 'error') problems.push(`${name}: ${m.text()}`); });
+  page.on('console', (m) => { if (m.type() === 'error' && !harmless(m)) problems.push(`${name}: ${m.text()}`); });
   page.on('pageerror', (e) => problems.push(`${name}: ${e}`));
   await page.goto(URL_);
   page.who = name;
@@ -36,9 +36,9 @@ const pixels = (p) => p.evaluate(() => {
   return { h, ink };
 });
 /** Waits until every screen shows the same picture, and that it is no longer the old one. */
-async function same(ps, label, old) {
+async function same(ps, label, old, least = 0) {
   let r;
-  for (let i = 0; i < 40; i++) { r = await Promise.all(ps.map(pixels)); if (new Set(r.map((x) => x.h)).size === 1 && r[0].h !== old) return r[0]; await ps[0].waitForTimeout(100); }
+  for (let i = 0; i < 40; i++) { r = await Promise.all(ps.map(pixels)); if (new Set(r.map((x) => x.h)).size === 1 && r[0].h !== old && r[0].ink >= least) return r[0]; await ps[0].waitForTimeout(100); }
   assert.fail(`${label}: drawings differ ${JSON.stringify(r)}`);
 }
 async function doodle(p) {
@@ -78,13 +78,14 @@ try {
   await bob.getByRole('button', { name: 'Join' }).click();
   await bob.getByText('Waiting for Ann').waitFor({ timeout: 25000 });
   if (mode === 'relay') { await bob.getByRole('button', { name: 'Settings' }).click(); await bob.getByText('encrypted relay.').first().waitFor(); await bob.keyboard.press('Escape'); log('joined through the relay'); }
-  await ann.getByLabel('Rounds').selectOption('2');
-  await ann.getByLabel('Your own words').fill('zeppelin, igloo village');
+  await ann.getByRole('button', { name: 'Options' }).click(); await ann.getByLabel('Rounds').selectOption('2');
+  await ann.getByText('More options').click(); await ann.getByLabel('Your own words').fill('zeppelin, igloo village');
+  await ann.waitForTimeout(700); await ann.getByRole('button', { name: 'Done' }).click();
   await bob.getByLabel('Say hello').fill('hi <b>all</b>'); await bob.keyboard.press('Enter');
   await ann.getByText('hi <b>all</b>').waitFor();
   await ann.waitForTimeout(500);
   await ann.shot('2-lobby'); 
-  await ann.getByRole('button', { name: 'Start Draw and Guess' }).click();
+  await ann.getByRole('button', { name: 'Start', exact: true }).click();
   log('started');
 
   // Turn 1: Ann draws, Cal arrives late on a phone and must see the same picture.
@@ -94,7 +95,7 @@ try {
   const word = async (p) => (await p.locator('.known span').textContent()).replace(' + ', ' ');
   let w = await word(ann);
   await doodle(ann);
-  const pic = await same([ann, bob], 'live drawing'); assert.ok(pic.ink > 500000, 'fill reached the background');
+  const pic = await same([ann, bob], 'live drawing, filled to the edges', undefined, 500000);
   await cal.getByLabel('Room code').fill(code); await cal.getByRole('button', { name: 'Join' }).click();
   await cal.locator('canvas').waitFor({ timeout: 25000 });
   await same([ann, cal], 'late joiner'); log('late joiner sees the drawing');
@@ -136,7 +137,7 @@ try {
   }
   await ann.locator('.podium').waitFor({ timeout: 12000 }); await ann.waitForTimeout(400);
   await ann.shot('7-podium'); await cal.shot('7-podium-phone'); log('podium');
-  await ann.getByRole('button', { name: 'Start Draw and Guess' }).waitFor({ timeout: 20000 });
+  await ann.getByRole('button', { name: 'Start', exact: true }).waitFor({ timeout: 20000 });
   await cal.shot('8-lobby-phone'); await noOverflow(cal, 'lobby');
 
   // The owner bans Cal, then leaves.
@@ -155,7 +156,7 @@ try {
   if (part !== 'game') {
   // Two strangers press play and end up together.
   const lang = { p2p: 'pt', relay: 'it' }[mode] ?? 'en';
-  await ann.getByLabel('Word language').selectOption(lang); await bob.getByLabel('Word language').selectOption(lang);
+  for (const p of [ann, bob]) { await p.getByRole('button', { name: 'Settings' }).click(); await p.getByLabel('Word language').selectOption(lang); await p.getByRole('button', { name: 'Close' }).click(); }
   await ann.getByRole('button', { name: 'Play with anyone' }).click();
   await ann.getByText('Waiting for one more player').waitFor({ timeout: 40000 });
   await bob.getByRole('button', { name: 'Play with anyone' }).click();

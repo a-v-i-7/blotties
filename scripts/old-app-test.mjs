@@ -35,18 +35,18 @@ try {
   const [a, b, o] = await Promise.all([open('Asha', NEW, NEW), open('Ravi', NEW, NEW), open('Dadi', WAS, NEW)]);
   const code = await create(a); await join(b, code); await join(o, code);
   await o.getByText('too old for').waitFor(); await a.getByText('Needs update').waitFor();
-  await a.locator('.gtile', { hasText: 'Letter Dash' }).click(); await a.getByText('Dadi needs the new Blotties').waitFor();
-  await btn(a, 'Start Letter Dash').click(); await b.locator('.letter').waitFor();
+  await btn(a, 'Change game').click(); await a.locator('.pick', { hasText: 'Letter Dash' }).click(); await a.getByText('Dadi needs the new Blotties').waitFor();
+  await a.getByRole('button', { name: 'Start', exact: true }).click(); await b.locator('.letter').waitFor();
   await o.locator('output', { hasText: 'UPDATEAPP' }).waitFor(); await o.getByText('Asha started Letter Dash').waitFor();
   await o.screenshot({ path: 'shots/old-waits.png' });
   await o.locator('#chat').fill('what is happening'); await o.locator('#chat').press('Enter'); await b.locator('.frame .chatbtn.news').waitFor();
   await btn(a, 'Leave room').click(); await btn(a, 'End this game').click();
   await o.locator('output', { hasText: code }).waitFor();
-  await a.locator('.gtile', { hasText: 'Draw and Guess' }).click(); await btn(a, 'Start Draw and Guess').click(); await drawOne(a, o);
+  await btn(a, 'Change game').click(); await a.locator('.pick', { hasText: 'Draw and Guess' }).click(); await a.getByRole('button', { name: 'Start', exact: true }).click(); await drawOne(a, o);
   // The other way: the old server runs the room.
   const [h, n] = await Promise.all([open('Hari', WAS, WAS), open('Nila', NEW, WAS)]);
   await join(n, await create(h));
-  await n.getByText('Hari has an older Blotties').waitFor(); assert.equal(await n.locator('.gtile').count(), 0);
+  await n.getByText('Hari has an older Blotties').waitFor(); assert.equal(await btn(n, 'Ask for another game').count(), 0);
   await n.screenshot({ path: 'shots/old-host.png' });
   await btn(h, 'Start game').click(); await drawOne(h, n);
   assert.deepEqual(problems, []);

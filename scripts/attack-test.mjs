@@ -42,9 +42,10 @@ try {
   const checks = {
     'attacker only gets their own seat': saw === 'Mallory',
     'attacker cannot speak as the host': !/RealHost I am the host now/.test(text.replace(/\s+/g, ' ')),
-    'settings are unchanged': (await friend.locator('main').innerText()).replace(/\s+/g, ' ').includes('Rounds 3'),
+    'their chat carries their own name': /Mallory I am the host now/.test(text.replace(/\s+/g, ' ')),
+    'settings are unchanged': (await friend.locator('main').innerText()).replace(/\s+/g, ' ').includes('3 rounds'),
     'friend was not banned': await friend.getByText('Waiting for RealHost').isVisible(),
-    'host is still in the room': await host.getByRole('button', { name: 'Start Draw and Guess' }).isEnabled(),
+    'host is still in the room': await host.getByRole('button', { name: 'Start', exact: true }).isEnabled(),
   };
   for (const [k, ok] of Object.entries(checks)) console.log(ok ? 'ok  ' : 'BAD ', k);
   assert.ok(Object.values(checks).every(Boolean), 'the room can be attacked');

@@ -40,15 +40,16 @@ export function App() {
   useEffect(() => {
     let off = () => {}, gone = false;
     void onBackButton(() => {
-      if (panel) { setPanel(null); return true; }
-      if (ending) { setEnding(false); return true; }
+      // Whatever sheet is on top closes first, wherever it was opened.
+      const top = [...document.querySelectorAll('dialog[open]')].at(-1);
+      if (top) { top.dispatchEvent(new Event('cancel', { cancelable: true })); return true; }
       if (local) { if (passing) setEnding(true); else closeLocal(); return true; }
       if (g.screen === 'connecting') { g.leave(); return true; }
       if (g.screen === 'room') { setPanel('leave'); return true; }
       return false;
     }).then((f) => { if (gone) f(); else off = f; });
     return () => { gone = true; off(); };
-  }, [panel, g, local, passing, ending]);
+  }, [g, local, passing]);
 
   useEffect(() => { if (isNative) void keepAwake(g.screen === 'room' || passing); }, [g.screen, passing]);
   // Friends can join a host at any time. Everyone else only needs this until they are in.

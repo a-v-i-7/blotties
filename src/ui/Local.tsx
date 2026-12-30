@@ -9,8 +9,9 @@ import { useGame } from './game.ts';
 import { Blot } from './Blot.tsx';
 import { Lock, Seal } from './art.tsx';
 import { ChitStage, Redeal, leadFor, whereFor } from './Chit.tsx';
-import { ChitOptions, KINDS, KindList, chitSummary, span } from './ChitSetup.tsx';
-import { Options } from './Chooser.tsx';
+import { ChitOptions, KINDS, span } from './ChitSetup.tsx';
+import { KindRows } from './Chooser.tsx';
+import { Dialog } from './dialogs.tsx';
 import { Icon } from './icons.tsx';
 import { Peek } from './Peek.tsx';
 import { face } from './Scores.tsx';
@@ -25,6 +26,7 @@ export function Local({ start, leave, quit, playing }: { start: LocalStart; leav
   const [step, setStep] = useState<'pick' | 'names'>(start.chit ? 'names' : 'pick');
   const [names, setNames] = useState(() => { const n = start.names.length ? start.names : g.prefs.localNames; return n.length ? n : ['', '', '', '']; });
   const [room, setRoom] = useState<LocalRoom | null>(null);
+  const [tuning, setTuning] = useState(false);
   const [, redraw] = useState(0);
   const deadline = useRef<number | null>(null), current = useRef<LocalRoom | null>(null), last = useRef('');
   const boxes = useRef<HTMLOListElement>(null);
@@ -62,26 +64,26 @@ export function Local({ start, leave, quit, playing }: { start: LocalStart; leav
   if (step === 'pick') return (
     <main className="frame single"><div className="gbody">{back}
       <section className="paper card stack">
-        <div><h2>Chit Box</h2><p className="note">The app deals the secret chits. You play out loud, passing one phone around.</p></div>
-        <KindList kind={chit.kind} set={(kind) => setChit({ kind })} />
-        <Options key={chit.kind} summary={chitSummary(chit)}><ChitOptions c={chit} set={setChit} words={() => {}} /></Options>
-        <button className="btn primary big" onClick={() => setStep('names')}>Next: type the names</button>
+        <div><h2>Pass one phone around</h2><p className="note">The app deals the secret chits. You play out loud.</p></div>
+        <KindRows pick={(kind) => { setChit({ kind }); setStep('names'); }} />
       </section>
     </div></main>
   );
-  const problem = typed.length < min ? `${KINDS[chit.kind].name} needs ${min - typed.length} more` : typed.length > max ? `At most ${max} can play` : '';
+  const blank = chit.kind === 'own' && !chit.lines.length, go = () => (blank ? setTuning(true) : begin());
+  const problem = typed.length < min ? `Needs ${min - typed.length} more` : typed.length > max ? `At most ${max} can play` : '';
   return (
     <main className="frame single"><div className="gbody">{back}
-      <form className="paper card stack" onSubmit={(e) => { e.preventDefault(); const list = [...boxes.current!.querySelectorAll('input')], at = list.indexOf(document.activeElement as HTMLInputElement); if (at >= 0 && at < list.length - 1) list[at + 1].focus(); else if (!problem) begin(); }}>
-        <div><h2>Who is playing?</h2><p className="note">{KINDS[chit.kind].name}, {span([min, max])}. Sit in this order to pass the phone easily.</p></div>
+      <form className="paper card stack" onSubmit={(e) => { e.preventDefault(); const list = [...boxes.current!.querySelectorAll('input')], at = list.indexOf(document.activeElement as HTMLInputElement); if (at >= 0 && at < list.length - 1) list[at + 1].focus(); else if (!problem) go(); }}>
+        <div><h2>{KINDS[chit.kind].name}</h2><p className="note">{span([min, max])}. Sit in this order to pass the phone easily.</p></div>
         <ol className="names" ref={boxes}>{names.map((n, i) => (
           <li key={i}><em>{i + 1}</em><input aria-label={`Player ${i + 1}`} value={n} placeholder="Name" maxLength={20} autoComplete="off" autoCapitalize="words" spellCheck={false} enterKeyHint={i < names.length - 1 ? 'next' : 'done'} onChange={(e) => setNames(names.map((x, k) => (k === i ? e.target.value : x)))} />
             <button type="button" className="iconbtn" aria-label={`Remove ${n || `player ${i + 1}`}`} onClick={() => setNames(names.filter((_, k) => k !== i))}><Icon n="close" size={18} /></button></li>
         ))}</ol>
-        {names.length < max && <button type="button" className="btn" onClick={() => { setNames([...names, '']); setTimeout(() => boxes.current?.querySelector<HTMLInputElement>('li:last-child input')?.focus()); }}>Add another player</button>}
-        <button type="button" className="btn primary big" disabled={!!problem} onClick={begin}>{problem || (chit.kind === 'charades' ? 'Make the teams' : 'Deal the chits')}</button>
-        <p className="note center">Works with no internet. Nothing leaves this phone.</p>
+        <div className="row even">{names.length < max && <button type="button" className="btn" onClick={() => { setNames([...names, '']); setTimeout(() => boxes.current?.querySelector<HTMLInputElement>('li:last-child input')?.focus()); }}>Add a player</button>}
+          <button type="button" className="btn" onClick={() => setTuning(true)}>{chit.kind === 'own' ? 'Write the chits' : 'Options'}</button></div>
+        <button type="button" className="btn primary big" disabled={!!problem} onClick={go}>{problem || (blank ? 'Write the chits' : chit.kind === 'charades' ? 'Make the teams' : 'Deal the chits')}</button>
       </form>
+      {tuning && <Dialog title={KINDS[chit.kind].name} close={() => setTuning(false)}><ChitOptions key={chit.kind} c={chit} set={setChit} words={() => {}} /><button className="btn primary" onClick={() => setTuning(false)}>Done</button></Dialog>}
     </div></main>
   );
 }

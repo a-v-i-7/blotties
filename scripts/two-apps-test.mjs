@@ -21,7 +21,7 @@ try {
   const code = await a.locator('.invite output').textContent({ timeout: 30000 });
   await b.getByLabel('Room code').fill(code); await b.getByRole('button', { name: 'Join' }).click();
   await b.getByText('Waiting for One').waitFor({ timeout: 30000 });
-  await a.getByRole('button', { name: 'Start Draw and Guess' }).click();
+  await a.getByRole('button', { name: 'Start', exact: true }).click();
   await a.locator('.choices button').first().click();
   const word = await a.locator('.known span').textContent(), box = await a.locator('canvas').boundingBox();
   await a.mouse.move(box.x + 60, box.y + 60); await a.mouse.down(); await a.mouse.move(box.x + 260, box.y + 200, { steps: 12 }); await a.mouse.up();

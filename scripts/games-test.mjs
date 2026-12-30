@@ -1,5 +1,5 @@
 // Plays the newer games between phones. Usage: [NET=p2p] node scripts/games-test.mjs [dash|housie|chit]  (nothing plays all three at once, p2p hosts the room in a player's browser)
-import { chromium } from 'playwright-core';
+import { harmless, launch } from './browser.mjs';
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -7,7 +7,7 @@ mkdirSync('shots', { recursive: true });
 const P2P = process.env.NET === 'p2p', PORT = (P2P ? 3300 : 3310) + ['dash', 'housie', 'chit'].indexOf(process.argv[2]), NAMES = ['Asha', 'Ravi', 'Meena', 'Kabir'];
 const srv = spawn(process.execPath, ['server/index.ts'], { env: { ...process.env, PORT: String(PORT) }, stdio: ['ignore', 'pipe', 'inherit'] });
 await new Promise((r) => srv.stdout.once('data', r));
-const browser = await chromium.launch({ channel: process.env.BROWSER ?? 'msedge' });
+const browser = await launch();
 const problems = [], t0 = Date.now();
 const log = (s) => console.log(`${((Date.now() - t0) / 1000).toFixed(1)}s ${s}`);
 
@@ -18,7 +18,7 @@ async function room(part) {
     await ctx.addInitScript(([name, server, i]) => localStorage.setItem('blotties', JSON.stringify({ name, clientId: name, volume: 0, server, avatar: { shape: i + 1, color: i, eyes: i, mouth: i, extra: i * 2 } })), [n, P2P ? '' : `ws://localhost:${PORT}`, i]);
     const p = await ctx.newPage();
     p.on('pageerror', (e) => problems.push(`${part} ${n}: ${e}`));
-    p.on('console', (m) => { if (m.type() === 'error' && !m.location().url.endsWith('/icon.svg')) problems.push(`${part} ${n}: ${m.text()}`); });
+    p.on('console', (m) => { if (m.type() === 'error' && !harmless(m) && !m.location().url.endsWith('/icon.svg')) problems.push(`${part} ${n}: ${m.text()}`); });
     await p.goto(`http://localhost:${PORT}`);
     p.setDefaultTimeout(20000);
     p.who = n;
@@ -38,7 +38,9 @@ async function room(part) {
   return pages;
 }
 const btn = (p, name) => p.getByRole('button', { name });
-const pick = async (a, tile) => { await a.locator('.gtile', { hasText: tile }).click(); await a.locator('.gtile[aria-pressed=true]', { hasText: tile }).waitFor(); };
+const pick = async (a, name) => { await btn(a, 'Change game').click(); await a.locator('.pick', { hasText: name }).waitFor(); await a.shot('0-pick'); await a.locator('.pick', { hasText: name }).click(); await a.locator('.next h1', { hasText: name }).waitFor(); };
+const options = async (a, set) => { await btn(a, 'Options').click(); await set(); await btn(a, 'Done').click(); };
+const start = (a) => a.getByRole('button', { name: 'Start', exact: true }).click();
 /** Holds a chit down, reads it, and lets go. */
 async function look(p) {
   const chit = p.locator('.chit:not(.locked)');
@@ -54,12 +56,12 @@ async function look(p) {
 const parts = {
   async dash() {
     const pages = await room('dash'), [a, b, c, d] = pages;
-    await b.locator('.gtile', { hasText: 'Blot Housie' }).click();
-    await a.locator('.gtile .asks svg').waitFor();
+    await btn(b, 'Ask for another game').click(); await b.locator('.pick', { hasText: 'Blot Housie' }).click();
+    await a.locator('.wish', { hasText: 'Ravi wants Blot Housie' }).waitFor();
     await pick(a, 'Letter Dash');
-    await a.locator('summary').click(); await a.getByLabel('Rounds').selectOption('3'); await a.locator('summary').click();
+    await options(a, () => a.getByLabel('Rounds').selectOption('3'));
     await Promise.all([a.shot('1-owner'), b.shot('1-guest'), d.shot('1-desktop')]);
-    await btn(a, 'Start Letter Dash').click();
+    await start(a);
     for (let r = 1; r <= 3; r++) {
       const letter = await a.locator('.letter').textContent({ timeout: 25000 });
       const words = { a: ['one', 'two', 'abc', 'same'], b: ['une', 'two', 'def', 'same'], c: ['uno', 'three', '', 'same'], d: ['ein', 'four', 'ghi', ''] };
@@ -93,7 +95,7 @@ const parts = {
   async housie() {
     const pages = await room('housie'), [a, b] = pages;
     await pick(a, 'Blot Housie');
-    await a.locator('summary').click(); await a.getByLabel('New number').selectOption('0'); await btn(a, 'Start Blot Housie').click();
+    await options(a, () => a.getByLabel('New number').selectOption('0')); await start(a);
     await a.locator('.ticket').waitFor();
     const read = (p) => p.locator('.ticket button span').allTextContents();
     const tickets = await Promise.all(pages.map(read)); assert.ok(tickets.every((t) => t.length === 15));
@@ -118,9 +120,9 @@ const parts = {
 
   async chit() {
     const pages = await room('chit'), [a, b, c, d] = pages;
-    await pick(a, 'Chit Box'); await a.locator('summary').click(); await a.getByLabel('Deals').selectOption('1');
-    await Promise.all([a.shot('1-owner'), b.shot('1-guest'), d.shot('1-desktop')]); await a.locator('summary').click();
-    await btn(a, 'Start Raja Mantri').click();
+    await pick(a, 'Raja Mantri Chor Sipahi'); await options(a, () => a.getByLabel('Deals').selectOption('1'));
+    await Promise.all([a.shot('1-owner'), b.shot('1-guest'), d.shot('1-desktop')]);
+    await start(a);
     const roles = {};
     for (const p of pages) { roles[await look(p)] = p; if (p === c) await p.shot('2-held'); if (p === d) await p.shot('2-held-desktop'); await p.held(); if (p === c) await c.shot('2-after'); }
     assert.deepEqual(Object.keys(roles).sort(), ['Chor', 'Mantri', 'Raja', 'Sipahi']);
@@ -131,7 +133,7 @@ const parts = {
     await btn(a, 'See who won').click(); await b.locator('.podium').waitFor(); await btn(a, 'Back to the games').click();
     log('Raja Mantri: dealt, accused, scored');
 
-    await a.locator('.kinds button', { hasText: 'Dumb Charades' }).click(); await btn(a, 'Start Dumb Charades').click();
+    await pick(a, 'Dumb Charades'); await start(a);
     await b.locator('.sides').waitFor(); await b.shot('5-teams'); await btn(a, 'Start with Team Mango').click();
     const actor = pages[NAMES.indexOf((await d.locator('.moment h2').textContent().catch(() => '')).split(' ')[0])] ?? d;
     const film = await look(actor); await actor.held(); await btn(actor, 'Start the clock').click();
@@ -140,7 +142,7 @@ const parts = {
     await btn(a, 'Leave room').click(); await a.shot('8-end'); await btn(a, 'End this game').click();
     log('Dumb Charades: teams, a film, a point, and the owner ended it');
 
-    await a.locator('.kinds button', { hasText: 'Find the Spy' }).click(); await btn(a, 'Start Find the Spy').click();
+    await pick(a, 'Find the Spy'); await start(a);
     let spy; for (const p of pages) { if (await look(p) === 'Spy') spy = p; await p.held(); }
     await btn(a, 'Vote now').waitFor(); await b.shot('9-talk'); await btn(a, 'Vote now').click();
     for (const p of pages) { await p.locator('.suspects').waitFor(); const s = p.locator('.suspects button', { hasText: spy.who }); await (p === spy ? p.locator('.suspects button').first() : s).click(); }
@@ -148,7 +150,7 @@ const parts = {
     log('Find the Spy: voted and caught');
 
     await btn(a, 'Leave room').click(); await btn(a, 'End this game').click();
-    await a.locator('.kinds button', { hasText: 'Make your own' }).click(); await a.locator('summary').click(); await a.locator('#lines').fill('Sing\nDance\nJoke\nPoem'); await btn(a, 'Start Make your own').click();
+    await pick(a, 'Make your own'); await options(a, () => a.locator('#lines').fill('Sing\nDance\nJoke\nPoem')); await start(a);
     const got = []; for (const p of pages) { got.push(await look(p)); await p.held(); }
     assert.deepEqual(got.sort(), ['Dance', 'Joke', 'Poem', 'Sing']); await btn(a, 'Show all the chits').click(); await b.getByText('Everyone, show your chits').waitFor();
     log('Own chits: every line dealt once');

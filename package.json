@@ -1,7 +1,7 @@
 {
   "name": "blotties",
   "productName": "Blotties",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Party games for the whole room, on desktop and mobile.",
   "private": true,
   "type": "module",

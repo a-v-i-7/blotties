@@ -112,7 +112,7 @@ try {
     await p.getByLabel('Room code').fill(room); await p.getByRole('button', { name: 'Join' }).click();
     await p.getByText('Waiting for Asha').waitFor({ timeout: 45000 }); log(`${n} joined in ${((Date.now() - s) / 1000).toFixed(1)} s, connection: ${await route(p)}`);
   }
-  await Asha.getByRole('button', { name: 'Start Draw and Guess' }).click();
+  await Asha.getByRole('button', { name: 'Start', exact: true }).click();
 
   let last = [0, 0, 0, 0];
   const all = Object.fromEntries(NAMES.map((n) => [n, []])), drew = Object.fromEntries(NAMES.map((n) => [n, 0]));
@@ -126,7 +126,8 @@ try {
     for (const n of NAMES) await pages[n].locator('canvas').waitFor({ timeout: 15000 });
     const moves = await scribble(p, turn);
     const end = Date.now(), goal = await board(p), waits = {};
-    assert.ok(moves > 60 && goal.filter((v) => v < 230).length > 40, `${drawer}'s drawing is on their own screen`);
+    assert.ok(goal.filter((v) => v < 230).length > 40, `${drawer}'s drawing is on their own screen`);
+    assert.ok(moves > 60, `this computer is too busy to test with: ${drawer}'s device managed only ${moves} pen moves in 5 seconds`);
     await Promise.all(NAMES.filter((n) => n !== drawer).map(async (n) => {
       await until(async () => apart(await board(pages[n]), goal) <= 2, 30000, `${n} sees ${drawer}'s drawing`);
       waits[n] = Date.now() - end; all[n].push(waits[n]);
@@ -145,7 +146,7 @@ try {
   for (const n of NAMES) await pages[n].locator('.podium').waitFor({ timeout: 20000 });
   log('all four devices show the podium'); await pages.Bela.screenshot({ path: 'shots/four-podium.png' });
   assert.deepEqual(Object.values(drew), [3, 3, 3, 3], 'everyone drew three times');
-  for (const n of NAMES) await pages[n].getByText(n === 'Asha' ? 'Start Draw and Guess' : 'Waiting for Asha').first().waitFor({ timeout: 25000 });
+  for (const n of NAMES) await pages[n].getByText(n === 'Asha' ? /^Start$/ : 'Waiting for Asha').first().waitFor({ timeout: 25000 });
   const routes = {}; for (const n of NAMES) routes[n] = await route(pages[n]);
   for (const n of NAMES) { const s = [...all[n]].sort((a, b) => a - b); log(`${n.padEnd(4)} (${routes[n]}): typical wait ${s[s.length >> 1]} ms, longest ${s.at(-1)} ms`); }
   wireReport();

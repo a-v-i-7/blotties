@@ -10,6 +10,7 @@ export type Nat = 'steady' | 'changing' | 'blocked' | 'unknown';
 
 /** The outside addresses these servers report for one connection. */
 async function outside(urls: string[], ms: number): Promise<Set<string>> {
+  if (typeof RTCPeerConnection === 'undefined') return new Set(); // an iPhone in Lockdown Mode, for one
   const seen = new Set<string>(), pc = new RTCPeerConnection({ iceServers: [{ urls }] });
   try {
     pc.createDataChannel('check');
